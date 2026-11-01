@@ -1,0 +1,55 @@
+from pathlib import Path
+
+from fbimages.extract import deescape, extract_images
+from fbimages.models import Post
+from fbimages.storage import ext_for, filename_for, post_dir, sanitize
+
+
+def _node(photo_id, height=1372, width=1080):
+    uri = "https://scontent.test.fbcdn.net/v/t39.99422-6/877_{}_1_n.png?stp=dst-jpg".format(
+        photo_id)
+    return ('"image":{{"height":{},"width":{},"uri":"{}"}},'
+            '"id":"{}"}}').format(height, width, uri, photo_id)
+
+
+def test_extract_images_dedupes_and_orders():
+    page = _node("111") + _node("222") + _node("111")
+    images = extract_images(page)
+    assert [i.photo_id for i in images] == ["111", "222"]
+    assert [i.index for i in images] == [1, 2]
+    assert images[0].width == 1080 and images[0].height == 1372
+
+
+def test_extract_images_handles_viewer_image_key():
+    page = ('"viewer_image":{"height":900,"width":600,"uri":'
+            '"https://scontent.test.fbcdn.net/a.jpg?b=1"},"id":"42"')
+    images = extract_images(deescape(page))
+    assert images[0].photo_id == "42"
+
+
+def test_deescape_unifies_escaped_payloads():
+    assert '"story_fbid":["9"' in deescape(r'\"story_fbid\":[\"9\"')
+
+
+def test_content_type_wins_over_url_extension():
+    # CDN .png paths actually serve JPEG
+    assert ext_for("image/jpeg; charset=binary", "x/a.png?y=1") == "jpg"
+    assert ext_for("", "x/a.png") == "png"
+    assert ext_for("text/html", "x/a.gif") == "gif"
+    assert ext_for("text/html", "x/a.bin") == "jpg"
+
+
+def test_naming_and_paths():
+    post = Post(source_url="", canonical_url="", author="some.page",
+                post_id="pfbid0ABC", story_fbid="1")
+    directory = post_dir(Path("downloads"), post)
+    assert str(directory).replace("\\", "/").endswith(
+        "downloads/some.page/pfbid0ABC")
+    assert sanitize("weird/name!!") == "weird_name"
+
+
+def test_filename_for():
+    class Img:
+        photo_id = "122180467790651336"
+        index = 3
+    assert filename_for(Img(), "jpg") == "122180467790651336_03.jpg"
