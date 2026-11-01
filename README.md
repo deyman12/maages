@@ -1,100 +1,139 @@
 # fbimages-cli
 
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
+[![License MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Dependencies 1](https://img.shields.io/badge/dependencies-1-lightgrey)](pyproject.toml)
+[![TLS impersonation curl_cffi](https://img.shields.io/badge/TLS--impersonation-curl__cffi-orange)](https://github.com/yifeikong/curl_cffi)
+
 Download **all** images from public Facebook multi-image posts — anonymously,
-no login, no cookies. Python 3.10+, single dependency (`curl_cffi`).
+no login, no cookies, one command.
 
-## Why this exists
+## Features
 
-Facebook's post page server-renders only the **first 5** carousel images; the
-rest are lazy-loaded through GraphQL, which is not reachable without a
-session. This tool works around that by fetching the photo-set page
-(`media/set?set=pcb.<story_fbid>`), which embeds every image at full viewer
-resolution. Verified on a real 8-image post: 8/8 recovered in one run.
+- **Complete carousel** — gets every image, not just the first 5 Facebook
+  server-renders on the post page
+- **Fully anonymous** — no account, no cookies, no API keys; Chrome TLS
+  impersonation via `curl_cffi`
+- **Organized output** — `downloads/<author>/<story_fbid>/<photo_id>_<index>.jpg`
+- **Parallel downloads** — asyncio, configurable worker count
+- **Resume-safe** — re-running skips files already on disk; partial failures
+  self-heal
+- **Deduplicated** — byte-identical images (md5) are dropped within a post
+- **Batch mode** — many URLs at once from `urls.txt`
+- **Auditable** — a `_manifest.json` per post with dimensions, sizes and the
+  exact CDN URI of every image
 
-## Installation
+## Quick start
+
+```bash
+git clone <this-repo> && cd fbimages-cli
+python main.py https://web.facebook.com/share/p/1J4E7insiY/
+```
+
+No installation required — only dependency is `curl_cffi`:
+
+```bash
+pip install curl_cffi          # if not already present
+```
+
+Optionally install as a command (`fbimages ...`):
 
 ```bash
 pip install -e .
 ```
 
-Or run without installing: `python -m fbimages <url>`
-
 ## Usage
 
 ```bash
-python main.py https://web.facebook.com/share/p/1J4E7insiY/
-python main.py urls.txt                 # a .txt file works as a positional arg
-python main.py -f urls.txt -w 8         # explicit file, 8 parallel downloads
-python main.py -n https://facebook.com/<page>/posts/<pfbid...>   # list only
-python main.py -v <url>                 # debug logging
+python main.py <url> [...]             # one or more post URLs
+python main.py urls.txt                # .txt file as positional argument
+python main.py -f urls.txt -w 8        # explicit file, 8 parallel downloads
+python main.py -n <url>                # dry run: list images, don't download
+python main.py -v <url>                # debug logging
 python main.py --help
 ```
 
-Or, after `pip install -e .`: `fbimages <url>`.
+Both `/share/p/...` short links and full post URLs are accepted. In URL
+files, blank lines and `#` comments are ignored; duplicate URLs are dropped.
+
+| Option | Description |
+|--------|-------------|
+| `-f, --file PATH` | URL list file (repeatable) |
+| `-w, --workers N` | parallel image downloads per post (default 4) |
+| `-n, --dry-run` | discover and list images without downloading |
+| `-v, --verbose` | debug logging |
+| `--version` | show version |
+
+Exit codes: `0` all images saved · `1` partial/total failure · `2` bad input.
 
 ## Output
 
 ```
 downloads/
-└── <author>/
-    └── <story_fbid>/
+└── mangakakalot.official/
+    └── 122180468162651336/
         ├── _manifest.json
-        ├── <photo_id>_01.jpg
-        ├── <photo_id>_02.jpg
+        ├── 122180467790651336_01.jpg
         └── ...
 ```
 
-- `downloads/` lives in the project root (not the current working directory).
-- Post folders use the numeric `story_fbid` (e.g. `122180468162651336`).
-- Files are named `<photo_id>_<index>.<ext>`; the extension comes from the
-  response `Content-Type` because CDN URLs lie (`.png` paths serve JPEG).
-- Byte-identical images within a post are deduplicated (md5): the extra copy
-  is removed and marked `duplicate_of` in `_manifest.json`.
-- `_manifest.json` records source/canonical URLs, dimensions, byte sizes and
-  the exact CDN URI per image — useful for auditing or re-fetching.
-- Re-running skips already-downloaded images (resume), so partial failures
-  self-heal.
+File extensions come from the response `Content-Type`, not the CDN URL —
+Facebook's `.png` paths frequently serve JPEG data.
 
-## Options
+## How it works
 
-| Flag | Meaning |
-|------|---------|
-| `-f, --file PATH` | URL list file (repeatable) |
-| `-w, --workers N` | parallel image downloads per post (default 4) |
-| `-n, --dry-run` | discover images, print, don't download |
-| `-v, --verbose` | debug logging |
-| `--version` | print version |
+Facebook server-renders only the **first 5** carousel images on the post page;
+the rest are lazy-loaded through GraphQL, which is unreachable without a
+session. This tool sidesteps that:
+
+1. Resolve the (short) post URL with `curl_cffi` Chrome impersonation.
+2. Extract the numeric `story_fbid` from the page's embedded JSON.
+3. Fetch `media/set?set=pcb.<story_fbid>` — this page embeds **every** image
+   URI at full viewer resolution.
+4. Download all URIs in parallel, verbatim (stripping CDN params breaks the
+   signed URLs).
+
+Verified on a real 8-image post: 8/8 recovered in a single anonymous run.
+
+## Limitations
+
+- Public posts only; age-gated or region-locked content needs a session.
+- Depends on Facebook's embedded JSON layout. If scraping stops working, the
+  regexes in `src/fbimages/extract.py` are the place to fix.
+- CDN image URLs are signed and expire — the tool always re-discovers them
+  fresh; don't save the URIs from `_manifest.json` for later reuse.
+- Aggressive batch use may get your IP rate-limited by Facebook.
 
 ## Project layout
 
 ```
-main.py                entry point: python main.py --help
+main.py                    entry point (python main.py --help)
 src/fbimages/
-├── __init__.py        version
-├── __main__.py        python -m fbimages (after install)
-├── cli.py             argparse + orchestration
-├── models.py          Post / ImageRef dataclasses
-├── extract.py         page fetching, story_fbid + image URI extraction
-├── downloader.py      asyncio + curl_cffi AsyncSession, retries, resume, md5 dedup
-└── storage.py         paths, naming, Content-Type mapping, manifest
-tests/                 unit tests for parsing/naming (no network)
-urls.txt               example input
+├── cli.py                 argparse + orchestration
+├── models.py              Post / ImageRef dataclasses
+├── extract.py             page fetching + story_fbid/image URI parsing
+├── downloader.py          asyncio downloads, retries, resume, md5 dedup
+└── storage.py             paths, naming, Content-Type map, manifest
+tests/                     offline unit tests
+urls.txt                   example input
 ```
 
-## Reliability notes
+## Development
 
-- All requests use `curl_cffi` Chrome TLS impersonation; three attempts with
-  warnings are logged per failure.
-- Exit code `0` only when every image of every URL succeeded; `1` on partial
-  or total failure; `2` on bad arguments.
-- This scrapes Facebook's embedded JSON. If Facebook changes its markup the
-  regexes in `extract.py` are the place to fix.
+```bash
+pip install pytest
+python -m pytest tests -q
+```
 
 ## Versioning
 
-Semantic versioning, tracked in [CHANGELOG.md](CHANGELOG.md).
+Released under [Semantic Versioning](https://semver.org/); history in
+[CHANGELOG.md](CHANGELOG.md).
 
-## Legal note
+## License
 
-Intended for publicly available content you have the right to save. Respect
-Facebook's Terms of Service and copyright owners.
+Released under the [MIT License](LICENSE).
+
+## Author
+
+**motebaya**
