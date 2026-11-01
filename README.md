@@ -30,10 +30,10 @@ git clone <this-repo> && cd fbimages-cli
 python main.py https://web.facebook.com/share/p/1J4E7insiY/
 ```
 
-No installation required — only dependency is `curl_cffi`:
+No installation required — the only runtime dependency is `curl_cffi`:
 
 ```bash
-pip install curl_cffi          # if not already present
+pip install -r requirements.txt
 ```
 
 Optionally install as a command (`fbimages ...`):
@@ -121,7 +121,7 @@ urls.txt                   example input
 ## Development
 
 ```bash
-pip install pytest
+pip install -r requirements-dev.txt
 python -m pytest tests -q
 ```
 

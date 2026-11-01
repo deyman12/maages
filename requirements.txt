@@ -1,0 +1,2 @@
+# Runtime dependencies (single source of truth: pyproject.toml)
+curl_cffi>=0.7
