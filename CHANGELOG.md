@@ -2,6 +2,11 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Removed
+- Bundled `urls.txt` sample; URL list files are now user-supplied and
+  git-ignored (personal URL lists stay local).
+
 ## [0.2.0] - 2026-11-02
 ### Changed
 - Moved package to `src/fbimages/`; entry point is now `python main.py`.
@@ -17,7 +22,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   multi-image posts via the `media/set?set=pcb.<story_fbid>` page
   (the post page itself only server-renders the first 5 images).
 - CLI (`fbimages`) accepting post URLs, `/share/p/...` short links and
-  `urls.txt` files.
+  URL list files.
 - Output layout `downloads/<author>/<post_id>/<photo_id>_<index>.<ext>`.
 - Per-post `_manifest.json` with source URLs, sizes and dimensions.
 - Async parallel downloads (`--workers`), retries with per-image

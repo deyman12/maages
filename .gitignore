@@ -9,3 +9,6 @@ venv/
 .venv/
 .idea/
 .vscode/
+
+# personal URL list (kept local)
+urls.txt

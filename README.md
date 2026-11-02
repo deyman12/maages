@@ -19,7 +19,7 @@ no login, no cookies, one command.
 - **Resume-safe** — re-running skips files already on disk; partial failures
   self-heal
 - **Deduplicated** — byte-identical images (md5) are dropped within a post
-- **Batch mode** — many URLs at once from `urls.txt`
+- **Batch mode** — many URLs at once from a text file (one per line)
 - **Auditable** — a `_manifest.json` per post with dimensions, sizes and the
   exact CDN URI of every image
 
@@ -46,8 +46,8 @@ pip install -e .
 
 ```bash
 python main.py <url> [...]             # one or more post URLs
-python main.py urls.txt                # .txt file as positional argument
-python main.py -f urls.txt -w 8        # explicit file, 8 parallel downloads
+python main.py my_urls.txt             # .txt file as positional argument
+python main.py -f my_urls.txt -w 8     # explicit file, 8 parallel downloads
 python main.py -n <url>                # dry run: list images, don't download
 python main.py -v <url>                # debug logging
 python main.py --help
@@ -115,7 +115,6 @@ src/fbimages/
 ├── downloader.py          asyncio downloads, retries, resume, md5 dedup
 └── storage.py             paths, naming, Content-Type map, manifest
 tests/                     offline unit tests
-urls.txt                   example input
 ```
 
 ## Development
