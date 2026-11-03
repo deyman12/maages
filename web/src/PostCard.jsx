@@ -37,21 +37,26 @@ export default function PostCard({ post, engine, onZipOne, busy }) {
   ].filter(([, v]) => v !== null);
 
   return (
-    <div className="neu p-5 space-y-4">
+    <div className="neu p-4 sm:p-5 space-y-3.5">
       <div className="flex items-center gap-3">
         {post.avatarUrl
-          ? <img src={post.avatarUrl} alt="" className="w-11 h-11 rounded-full object-cover shrink-0"
+          ? <img src={post.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0"
                  onError={(e) => { e.target.style.display = "none"; }} />
-          : <div className="w-11 h-11 rounded-full neu-inset-sm grid place-items-center shrink-0"><Icon className="w-5 h-5 text-accent" /></div>}
+          : <div className="w-10 h-10 rounded-full neu-inset-sm grid place-items-center shrink-0"><Icon className="w-5 h-5 text-accent" /></div>}
         <div className="min-w-0 flex-1">
           <p className="font-bold text-sm truncate">@{post.author}</p>
           <p className="text-xs text-muted flex items-center gap-1.5">
             <Icon className="w-3 h-3" /> {post.platform} · {post.postId}
           </p>
         </div>
-        <span className="neu-inset-sm px-2.5 py-1 text-xs text-muted shrink-0">
+        <span className="neu-inset-sm px-2 py-1 text-[11px] text-muted shrink-0">
           {post.images.length} img
         </span>
+        <button className="neu-btn w-9 h-9 grid place-items-center text-accent shrink-0"
+          disabled={busy} onClick={() => onZipOne([post.sourceUrl])}
+          title="Download this post as ZIP" aria-label="ZIP this post">
+          <FiPackage className="w-4 h-4" />
+        </button>
       </div>
 
       {stats.length > 0 && (
@@ -78,14 +83,14 @@ export default function PostCard({ post, engine, onZipOne, busy }) {
       )}
 
       {post.images.length > 0 && (
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
           {post.images.map((img) => {
             const href = engine.downloadHref(post, img);
             return (
               <div key={img.index} className="relative group">
                 <img src={img.uri} alt={`image ${img.index}`} loading="lazy"
                   referrerPolicy="no-referrer"
-                  className="thumb w-full aspect-square object-cover" />
+                  className="thumb w-full aspect-[3/4] object-cover" />
                 <span className="absolute top-1 left-1 text-[10px] px-1.5 py-0.5 rounded-md bg-black/45 text-white pointer-events-none">
                   {img.index}
                 </span>
@@ -101,11 +106,6 @@ export default function PostCard({ post, engine, onZipOne, busy }) {
           })}
         </div>
       )}
-
-      <button className="neu-btn w-full py-2.5 text-sm font-semibold flex items-center justify-center gap-2 text-accent"
-        disabled={busy} onClick={() => onZipOne([post.sourceUrl])}>
-        <FiPackage /> ZIP this post
-      </button>
     </div>
   );
 }

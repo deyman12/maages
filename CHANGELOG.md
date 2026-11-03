@@ -2,6 +2,21 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-04
+### Added
+- URL shape validation (`core/validation.py` + JS mirror): invalid post
+  links are rejected client-side and server-side before any HTTP request;
+  the UI shows rejected URLs inline instead of wasting a result card.
+- Playwright e2e script (`web/scripts/e2e.mjs`): desktop + mobile browser
+  run against the live server — validation chips, light/dark screenshots
+  into `reports/shots/`, and a real batch-ZIP download check.
+
+### Fixed
+- Mobile UX from screenshot review: oversized stacked buttons removed —
+  per-post ZIP is now a compact header icon button; thumbnails use a
+  3:4 portrait grid; action buttons scale down on small screens; status
+  chip shortened; lazy-loaded images verified in-browser.
+
 ## [0.3.0] - 2026-11-03
 ### Added
 - **Threads and Instagram support**: full carousel extraction with original

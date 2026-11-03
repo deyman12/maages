@@ -6,6 +6,7 @@ import re
 from . import facebook, instagram, threads
 from .http import new_session
 from .models import Post
+from .validation import validate_url
 
 LOG = logging.getLogger("meta_images.registry")
 
@@ -23,10 +24,9 @@ def detect_platform(url: str) -> str | None:
 
 
 def parse_post(url: str, session=None, platform: str | None = None) -> Post:
+    # Shape-check before spending any HTTP request on this URL.
+    platform = validate_url(url, platform)
     session = session or new_session()
-    platform = platform or detect_platform(url)
-    if not platform:
-        raise ValueError("Unsupported URL (not a Facebook/Threads/Instagram post): " + url)
     LOG.info("Parsing %s post: %s", platform, url)
     return PARSERS[platform].parse(session, url)
 

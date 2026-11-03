@@ -23,6 +23,8 @@ anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
 - **Parallel + resume-safe + deduplicated** — asyncio downloads, skip
   existing files, byte-identical images (md5) collapsed
 - **Batch mode** — many URLs from arguments or `.txt` files
+- **URL validation** — malformed links (e.g. `threads.com/adbadbasdsa`) are
+  rejected client-side *and* server-side before any HTTP request is spent
 - **Metadata** — caption, likes, comments/shares and per-post manifests
 
 ## Quick start
@@ -183,7 +185,26 @@ tests/                        offline unit + fixture tests
 pip install -r requirements-dev.txt
 python -m pytest tests -q
 node web/scripts/validate.mjs reports/fixtures   # JS parser parity check
+node web/scripts/e2e.mjs                         # real-browser UI test
 ```
+
+The e2e script (Playwright) drives the served UI in Chromium at desktop and
+mobile viewports: pastes a mixed batch (Threads + Instagram + Facebook + one
+deliberately invalid URL), asserts the invalid one is rejected inline,
+screenshots light/dark results into `reports/shots/` and downloads the
+batch ZIP to verify the whole pipeline end-to-end. Run it after
+`python main.py --server`.
+
+### Accepted URL shapes
+
+| Platform | Valid examples | Rejected |
+|----------|----------------|----------|
+| Facebook | `facebook.com/share/p/<id>/`, `facebook.com/<user>/posts/pfbid…`, `photo.php?fbid=…`, `story.php?story_fbid=…`, `media/set/?set=pcb.…`, `fb.me/…` | profile pages, bare domain |
+| Threads  | `threads.com/share/<id>`, `threads.com/@user/post/<code>` | `threads.com/adbadbasdsa` |
+| Instagram| `instagram.com/p/<code>/`, `instagram.com/reel(s)/<code>/` | profile pages |
+
+Validation lives in `src/meta_images/core/validation.py` and its JS mirror
+`web/src/lib/validate.js` — keep both in sync.
 
 ## Versioning
 

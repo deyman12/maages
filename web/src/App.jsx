@@ -5,6 +5,7 @@ import {
 } from "react-icons/fi";
 import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
 import { createEngine, findServer, probeServer, connectServer, getRelay, setRelay } from "./lib/engine.js";
+import { classifyUrl } from "./lib/validate.js";
 import { saveBlob } from "./lib/zip.js";
 import PostCard from "./PostCard.jsx";
 
@@ -53,25 +54,31 @@ export default function App() {
   const urls = useMemo(
     () => urlsText.split(/[\n,\s]+/).map((u) => u.trim()).filter((u) => u.startsWith("http")),
     [urlsText]);
+  const classified = useMemo(
+    () => urls.map((u) => ({ url: u, ...classifyUrl(u, source) })),
+    [urls, source]);
+  const validCount = classified.filter((c) => c.valid).length;
+  const validUrls = useMemo(
+    () => classified.filter((c) => c.valid).map((c) => c.url), [classified]);
+  const invalid = classified.filter((c) => !c.valid);
   const imageTotal = useMemo(
     () => posts.reduce((n, p) => n + (p.images?.length || 0), 0), [posts]);
 
   const status = serverBase !== null && serverBase !== undefined
-    ? { tone: "ok", label: serverBase === window.location.origin
-        ? "Local server connected" : "Server: " + serverBase }
-    : relay ? { tone: "warn", label: "Relay mode" }
-      : serverBase === undefined ? { tone: "idle", label: "Probing backend…" }
-        : { tone: "off", label: "No backend" };
+    ? { tone: "ok", label: "Connected" }
+    : relay ? { tone: "warn", label: "Relay" }
+      : serverBase === undefined ? { tone: "idle", label: "Probing…" }
+        : { tone: "off", label: "Offline" };
 
   async function doFetch() {
-    if (!urls.length) { setError("Paste at least one post URL."); return; }
+    if (!validCount) { setError(validUrls.length ? "None of the pasted URLs are valid post links." : "Paste at least one post URL."); return; }
     setError(""); setBusy("Fetching posts…");
     try {
       const found = await refreshConnection();
       const active = createEngine({ serverBase: found ?? null, relay });
-      const result = await active.parse(urls, source);
+      const { posts: result } = await active.parse(validUrls, source);
       setPosts(result);
-      if (result.every((p) => p.error)) {
+      if (result.length && result.every((p) => p.error)) {
         setError("None of the posts could be parsed — see cards below.");
       }
     } catch (err) {
@@ -82,7 +89,7 @@ export default function App() {
   async function doZip(list) {
     setError(""); setBusy("Building ZIP…");
     try {
-      const targets = list || urls;
+      const targets = list || validUrls;
       const blob = await engine.zip(targets, source);
       saveBlob(blob, "meta-images.zip");
     } catch (err) {
@@ -151,19 +158,24 @@ export default function App() {
               ))}
             </div>
             <div className="ml-auto flex gap-2">
-              <button className="neu-btn px-4 py-2.5 text-sm font-semibold flex items-center gap-2"
+              <button className="neu-btn px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-2"
                 onClick={doFetch} disabled={!!busy}>
                 {busy ? <FiRefreshCw className="animate-spin" /> : <FiDownloadCloud />}
                 {busy || "Fetch"}
               </button>
-              <button className="neu-btn px-4 py-2.5 text-sm font-semibold flex items-center gap-2 text-accent"
-                onClick={() => doZip()} disabled={!!busy || !urls.length}>
+              <button className="neu-btn px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-2 text-accent"
+                onClick={() => doZip()} disabled={!!busy || !validCount}>
                 <FiPackage /> ZIP {imageTotal ? `(${imageTotal})` : ""}
               </button>
             </div>
           </div>
           {urls.length > 0 && (
-            <p className="text-xs text-muted">{urls.length} URL{urls.length > 1 ? "s" : ""} detected</p>
+            <div className="text-xs flex flex-wrap gap-x-3 gap-y-1">
+              <span className="text-muted">{validCount}/{urls.length} URL{urls.length > 1 ? "s" : ""} valid</span>
+              {invalid.map((c) => (
+                <span key={c.url} className="text-rose-400 break-all">✕ {c.url} — {c.reason}</span>
+              ))}
+            </div>
           )}
         </section>
 
@@ -203,7 +215,7 @@ export default function App() {
       </main>
 
       <footer className="px-4 py-6 text-center text-xs text-muted">
-        meta-images v0.3.0 · MIT licensed · crafted by{" "}
+        meta-images v0.4.0 · MIT licensed · crafted by{" "}
         <a href="https://github.com/motebaya" className="text-accent font-semibold hover:underline" rel="noreferrer">motebaya</a>
       </footer>
 

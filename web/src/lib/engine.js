@@ -7,6 +7,7 @@ import {
   detectPlatform, parseFacebookImages, parseFacebookMeta,
   parseThreadsPost, parseInstagramPost, facebookSetUrl,
 } from "./parse.js";
+import { classifyUrl } from "./validate.js";
 
 const SERVER_KEY = "mi.serverBase";
 const RELAY_KEY = "mi.relay";
@@ -105,37 +106,48 @@ export function createEngine({ serverBase, relay }) {
     : relay ? "relay" : "none";
 
   async function parse(urls, source) {
-    if (mode === "server") {
-      const resp = await fetch(server + "/api/parse", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls, source: source || null }),
-      });
-      if (!resp.ok) throw new Error("Server HTTP " + resp.status +
-        (resp.status === 403 ? " (blocked?)" : ""));
-      const data = await resp.json();
-      return data.posts.map(normalizeServerPost);
-    }
-    if (mode === "relay") {
-      const out = [];
-      for (const url of urls) {
-        try { out.push(await localParseOne(url, relay, source)); }
-        catch (err) {
-          out.push({ platform: detectPlatform(url) || "unknown",
-            author: "unknown", postId: "unknown", images: [],
-            sourceUrl: url, error: String(err.message || err) });
+    // Shape-check first so junk never reaches the network; rejected URLs are
+    // reported inline (App chip), not as result cards.
+    const classified = urls.map((u) => ({ url: u, info: classifyUrl(u, source) }));
+    const rejected = classified.filter((c) => !c.info.valid)
+      .map((c) => ({ url: c.url, reason: c.info.reason }));
+    const accepted = classified.filter((c) => c.info.valid).map((c) => c.url);
+
+    let parsed = [];
+    if (accepted.length) {
+      if (mode === "server") {
+        const resp = await fetch(server + "/api/parse", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ urls: accepted, source: source || null }),
+        });
+        if (!resp.ok) throw new Error("Server HTTP " + resp.status +
+          (resp.status === 403 ? " (blocked?)" : ""));
+        const data = await resp.json();
+        parsed = data.posts.map(normalizeServerPost);
+      } else if (mode === "relay") {
+        for (const url of accepted) {
+          try { parsed.push(await localParseOne(url, relay, source)); }
+          catch (err) {
+            parsed.push({ platform: detectPlatform(url) || "unknown",
+              author: "unknown", postId: "unknown", images: [],
+              sourceUrl: url, error: String(err.message || err) });
+          }
         }
+      } else {
+        throw new Error("No backend available");
       }
-      return out;
     }
-    throw new Error("No backend available");
+    return { posts: parsed, rejected };
   }
 
   async function zip(urls, source, onProgress) {
+    const valid = urls.filter((u) => classifyUrl(u, source).valid);
+    if (!valid.length) throw new Error("No valid post URLs to pack.");
     if (mode === "server") {
       onProgress && onProgress({ stage: "Server is fetching and packaging…" });
       const resp = await fetch(server + "/api/zip", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls, source: source || null }),
+        body: JSON.stringify({ urls: valid, source: source || null }),
       });
       if (!resp.ok) {
         let msg = "ZIP failed (HTTP " + resp.status + ")";
@@ -146,7 +158,7 @@ export function createEngine({ serverBase, relay }) {
     }
     if (mode === "relay") {
       const { buildZip } = await import("./zip.js");
-      const posts = await parse(urls, source);
+      const { posts } = await parse(valid, source);
       return buildZip(posts, (u) => relayBlob(relay, u), onProgress);
     }
     throw new Error("No backend available");

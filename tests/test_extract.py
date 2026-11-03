@@ -4,6 +4,7 @@ from meta_images.core.facebook import extract_images
 from meta_images.core.http import deescape
 from meta_images.core.models import ImageRef, Post
 from meta_images.core.registry import detect_platform
+from meta_images.core.validation import validate_url
 from meta_images.storage import ext_for, filename_for, post_dir, sanitize
 
 
@@ -46,6 +47,41 @@ def test_detect_platform():
     assert detect_platform("https://www.instagram.com/p/ABC/") == "instagram"
     assert detect_platform("https://web.facebook.com/share/p/x") == "facebook"
     assert detect_platform("https://example.com") is None
+
+
+def test_validate_accepts_real_post_urls():
+    ok = [
+        "https://www.threads.com/share/IacmJJkA6",
+        "https://www.threads.com/share/IacmJJkA6/",
+        "https://www.threads.com/@eva._00719/post/DfPcVcpH0Y0",
+        "https://www.threads.com/@eva._00719/post/DfPcVcpH0Y0?x=1",
+        "https://www.instagram.com/p/DfLvOH7FD12/?utm_source=ig_web_copy_link",
+        "https://www.instagram.com/reel/DfLvOH7FD12/",
+        "https://web.facebook.com/share/p/1J4E7insiY/",
+        "https://www.facebook.com/mangakakalot.official/posts/pfbid0ABC",
+        "https://www.facebook.com/photo.php?fbid=123",
+        "https://www.facebook.com/story.php?story_fbid=122&id=44",
+        "https://www.facebook.com/media/set/?set=pcb.122180468162651336",
+        "https://fb.me/AbCdEf",
+    ]
+    for url in ok:
+        validate_url(url)  # must not raise
+
+
+def test_validate_rejects_junk_before_any_request():
+    bad = [
+        ("https://www.threads.com/adbadbasdsa", "threads"),
+        ("https://www.threads.com/", "threads"),
+        ("https://www.instagram.com/miee_cos/", "instagram"),
+        ("https://www.facebook.com/mangakakalot.official/", "facebook"),
+        ("https://example.com/p/ABC", None),
+    ]
+    for url, _ in bad:
+        try:
+            validate_url(url)
+        except ValueError:
+            continue
+        raise AssertionError("should have rejected: " + url)
 
 
 def test_naming_and_paths():
