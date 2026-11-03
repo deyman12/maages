@@ -106,34 +106,32 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="px-4 sm:px-8 pt-6 pb-2 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="neu-sm grid place-items-center w-11 h-11 shrink-0">
-            <svg viewBox="0 0 64 64" className="w-6 h-6" aria-hidden>
-              <path d="M16 46V18l16 15 16-15v28" fill="none" stroke="#3b82f6"
-                strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate">meta-images</h1>
-            <p className="text-xs text-muted hidden sm:block">every image · one ZIP · no login</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className={`neu-inset-sm px-3 py-1.5 text-xs font-medium ${status.tone === "ok" ? "text-emerald-500" : status.tone === "warn" ? "text-amber-500" : status.tone === "off" ? "text-rose-400" : "text-muted"}`}>
-            {status.label}
-          </span>
-          <button className="neu-btn w-10 h-10 grid place-items-center" onClick={() => setShowSettings(true)} aria-label="Settings">
-            <FiSettings />
-          </button>
-          <button className="neu-btn w-10 h-10 grid place-items-center" onClick={() => setDark(!dark)} aria-label="Toggle theme">
-            {dark ? <FiSun /> : <FiMoon />}
-          </button>
-        </div>
+      <header className="mx-auto w-full max-w-6xl px-4 sm:px-8 pt-6 pb-2 flex items-center justify-end gap-2">
+        <span className={`neu-inset-sm px-3 py-1.5 text-xs font-medium ${status.tone === "ok" ? "text-emerald-500" : status.tone === "warn" ? "text-amber-500" : status.tone === "off" ? "text-rose-400" : "text-muted"}`}>
+          {status.label}
+        </span>
+        <button className="neu-btn w-10 h-10 grid place-items-center" onClick={() => setShowSettings(true)} aria-label="Settings">
+          <FiSettings />
+        </button>
+        <button className="neu-btn w-10 h-10 grid place-items-center" onClick={() => setDark(!dark)} aria-label="Toggle theme">
+          {dark ? <FiSun /> : <FiMoon />}
+        </button>
       </header>
 
       <main className="flex-1 px-4 sm:px-8 py-4 max-w-6xl w-full mx-auto space-y-6">
         <section className="neu p-5 sm:p-7 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="neu-sm grid place-items-center w-12 h-12 shrink-0">
+              <svg viewBox="0 0 64 64" className="w-7 h-7" aria-hidden>
+                <path d="M16 46V18l16 15 16-15v28" fill="none" stroke="#3b82f6"
+                  strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">meta-images</h1>
+              <p className="text-xs text-muted">every image · one ZIP · no login</p>
+            </div>
+          </div>
           <textarea
             className="neu-inset w-full min-h-28 sm:min-h-32 p-4 text-sm outline-none resize-y placeholder:text-[color:var(--muted)] bg-transparent"
             placeholder={"Paste post URLs — one per line\n\nhttps://www.facebook.com/…\nhttps://www.threads.com/share/…\nhttps://www.instagram.com/p/…"}
