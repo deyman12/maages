@@ -1,68 +1,62 @@
-# fbimages-cli
+# meta-images
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Dependencies 1](https://img.shields.io/badge/dependencies-1-lightgrey)](pyproject.toml)
+[![Platforms 3](https://img.shields.io/badge/platforms-Facebook%20%C2%B7%20Threads%20%C2%B7%20Instagram-lightgrey)](#how-it-works)
 [![TLS impersonation curl_cffi](https://img.shields.io/badge/TLS--impersonation-curl__cffi-orange)](https://github.com/yifeikong/curl_cffi)
 
-Download **all** images from public Facebook multi-image posts — anonymously,
-no login, no cookies, one command.
+Download **all** images from public Facebook, Threads and Instagram posts —
+anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
 
 ## Features
 
-- **Complete carousel** — gets every image, not just the first 5 Facebook
-  server-renders on the post page
-- **Fully anonymous** — no account, no cookies, no API keys; Chrome TLS
-  impersonation via `curl_cffi`
-- **Organized output** — `downloads/<author>/<story_fbid>/<photo_id>_<index>.jpg`
-- **Parallel downloads** — asyncio, configurable worker count
-- **Resume-safe** — re-running skips files already on disk; partial failures
-  self-heal
-- **Deduplicated** — byte-identical images (md5) are dropped within a post
-- **Batch mode** — many URLs at once from a text file (one per line)
-- **Auditable** — a `_manifest.json` per post with dimensions, sizes and the
-  exact CDN URI of every image
+- **Three platforms** — Facebook, Threads and Instagram carousels, fully
+  parsed from server-rendered data (no API keys, no session)
+- **Complete carousels** — Facebook `media/set` quirk gets every image (the
+  post page only server-renders the first 5); Threads/Instagram expose
+  original-resolution JSON right on the page
+- **Fully anonymous** — Chrome TLS impersonation via `curl_cffi`
+- **Web UI** — `python main.py --server` starts the API *and* serves the
+  React app; open `http://127.0.0.1:8765`, paste URLs, preview metadata,
+  download one ZIP
+- **Organized output** — `downloads/<platform>/<author>/<post_id>/…`
+- **Parallel + resume-safe + deduplicated** — asyncio downloads, skip
+  existing files, byte-identical images (md5) collapsed
+- **Batch mode** — many URLs from arguments or `.txt` files
+- **Metadata** — caption, likes, comments/shares and per-post manifests
 
 ## Quick start
 
 ```bash
 git clone <this-repo> && cd fbimages-cli
-python main.py https://web.facebook.com/share/p/1J4E7insiY/
-```
-
-No installation required — the only runtime dependency is `curl_cffi`:
-
-```bash
 pip install -r requirements.txt
+
+python main.py https://web.facebook.com/share/p/1J4E7insiY/   # CLI download
+python main.py --server                                       # web UI
 ```
 
-Optionally install as a command (`fbimages ...`):
+Then open **http://127.0.0.1:8765** — the backend and the UI are served from
+one process, same-origin, so CORS never gets involved.
+
+## CLI usage
 
 ```bash
-pip install -e .
-```
-
-## Usage
-
-```bash
-python main.py <url> [...]             # one or more post URLs
-python main.py my_urls.txt             # .txt file as positional argument
-python main.py -f my_urls.txt -w 8     # explicit file, 8 parallel downloads
-python main.py -n <url>                # dry run: list images, don't download
-python main.py -v <url>                # debug logging
+python main.py <url> [...]                # one or more post URLs / .txt files
+python main.py -f my_urls.txt -w 8        # explicit file, 8 parallel downloads
+python main.py -s threads urls.txt        # force platform (skip URL sniffing)
+python main.py -n <url>                   # dry run: list images only
 python main.py --help
 ```
 
-Both `/share/p/...` short links and full post URLs are accepted. In URL
-files, blank lines and `#` comments are ignored; duplicate URLs are dropped.
-
 | Option | Description |
 |--------|-------------|
+| `-s, --source` | `facebook` \| `threads` \| `instagram` (default: detect from URL) |
 | `-f, --file PATH` | URL list file (repeatable) |
 | `-w, --workers N` | parallel image downloads per post (default 4) |
 | `-n, --dry-run` | discover and list images without downloading |
+| `--server` | start the web UI + API server |
+| `--host` / `--port` | server bind address (default `127.0.0.1:8765`) |
 | `-v, --verbose` | debug logging |
-| `--version` | show version |
 
 Exit codes: `0` all images saved · `1` partial/total failure · `2` bad input.
 
@@ -70,85 +64,80 @@ Exit codes: `0` all images saved · `1` partial/total failure · `2` bad input.
 
 ```
 downloads/
-└── mangakakalot.official/
-    └── 122180468162651336/
-        ├── _manifest.json
-        ├── 122180467790651336_01.jpg
-        └── ...
+└── facebook/
+    └── mangakakalot.official/
+        └── 122180468162651336/
+            ├── _manifest.json
+            ├── 122180467790651336_01.jpg
+            └── ...
 ```
 
 File extensions come from the response `Content-Type`, not the CDN URL —
-Facebook's `.png` paths frequently serve JPEG data.
+Meta's `.png` paths frequently serve JPEG data.
 
-## Web app — `meta-images` (static, no backend)
+## Web app
 
-A React + Tailwind single-page app under `web/` that does the same extraction
-entirely in the browser: paste many URLs, preview metadata (author, caption,
-likes where exposed), grab single images or one ZIP for the whole batch.
-Deploys to GitHub Pages as pure static files — see `.github/workflows/pages.yml`.
+Under `web/`: React + Tailwind, neumorphic light/dark theme, built to pure
+static files.
 
 ```bash
-cd web
-npm install
-npm run dev        # local development
-npm run build      # outputs dist/ for GitHub Pages (base: /fbimages/)
+cd web && npm install && npm run dev     # develop against a local API
+npm run build                            # dist/ (also served by --server)
 ```
 
-**The CORS reality.** A static page cannot call facebook.com directly — the
-browser blocks it and Meta sends no CORS headers. The app therefore relays
-requests through a CORS proxy: shared public proxies are configured as
-defaults, but they are rate-limited and sometimes down. For reliable use,
-deploy the included 20-line Cloudflare Worker (`web/worker/`) for free and
-paste its URL into the app's proxy settings. No infrastructure you have to
-maintain — still fully serverless.
+Two ways to use the deployed static UI (GitHub Pages):
 
-| Platform | Web app support |
-|----------|-----------------|
-| Facebook | ✅ all carousel images at max resolution |
-| Threads  | ✅ all images incl. **original resolution**, caption, likes |
-| Instagram| ⚠ first image only (anonymous SSR limit — see below) |
+1. **Local server mode (recommended)** — run `python main.py --server` and
+   the page auto-connects to `http://127.0.0.1:8765` (CORS is open on the
+   API endpoints). Full parsing, per-image downloads and ZIP.
+2. **Personal relay mode** — deploy the tiny Cloudflare Worker in
+   `web/worker/` (free), paste its URL in the app's settings. The parsing
+   then runs in your browser with the same extractors ported to JS.
+
+**Why no "just fetch from Facebook directly"?** Browsers refuse to read any
+cross-origin response body unless the site sends `Access-Control-Allow-Origin`
+— Meta doesn't, and no 2026 trick changes that. Displaying a known image URL
+in an `<img>` tag works cross-origin; *reading* the post HTML does not. That's
+why the local server exists, and why shared public CORS proxies are not built
+in — they're unreliable and your URLs aren't private when they relay them.
+
+| Platform | Support |
+|----------|---------|
+| Facebook  | ✅ all carousel images at max viewer resolution |
+| Threads   | ✅ all images incl. **original resolution**, caption, likes, quotes |
+| Instagram | ✅ full carousel + metadata on non-age-gated posts (age-gated posts only expose the first image anonymously) |
 
 ## How it works
 
-Facebook server-renders only the **first 5** carousel images on the post page;
-the rest are lazy-loaded through GraphQL, which is unreachable without a
-session. This tool sidesteps that:
-
-1. Resolve the (short) post URL with `curl_cffi` Chrome impersonation.
-2. Extract the numeric `story_fbid` from the page's embedded JSON.
-3. Fetch `media/set?set=pcb.<story_fbid>` — this page embeds **every** image
-   URI at full viewer resolution.
-4. Download all URIs in parallel, verbatim (stripping CDN params breaks the
-   signed URLs).
-
-Verified on a real 8-image post: 8/8 recovered in a single anonymous run.
-
-Platform specifics: **Threads** embeds its full `carousel_media` JSON
-(including original-resolution candidates, caption and like count) directly
-in the post page — even richer than Facebook. **Instagram** locked its
-carousel data behind login in 2026; only the first image survives
-anonymously via `og:image`.
-
-## Limitations
-
-- Public posts only; age-gated or region-locked content needs a session.
-- Depends on Facebook's embedded JSON layout. If scraping stops working, the
-  regexes in `src/fbimages/extract.py` are the place to fix.
-- CDN image URLs are signed and expire — the tool always re-discovers them
-  fresh; don't save the URIs from `_manifest.json` for later reuse.
-- Aggressive batch use may get your IP rate-limited by Facebook.
+1. Resolve the (short) URL with `curl_cffi` Chrome impersonation.
+2. **Facebook**: extract `story_fbid` from embedded JSON, fetch
+   `media/set?set=pcb.<story_fbid>` which embeds *every* image URI.
+   **Threads**: locate the thread JSON around the `"code":"<id>"` anchor and
+   walk `carousel_media[].image_versions2.candidates`.
+   **Instagram**: parse the `<script type="application/json">` block
+   embedding the full media object (`carousel_media`, caption, counts);
+   the first candidate of each item is the original-resolution file.
+3. Download URIs verbatim and in parallel — CDN links are signed; rewriting
+   their parameters returns a rejection stub.
 
 ## Project layout
 
 ```
-main.py                    entry point (python main.py --help)
-src/fbimages/
-├── cli.py                 argparse + orchestration
-├── models.py              Post / ImageRef dataclasses
-├── extract.py             page fetching + story_fbid/image URI parsing
-├── downloader.py          asyncio downloads, retries, resume, md5 dedup
-└── storage.py             paths, naming, Content-Type map, manifest
-tests/                     offline unit tests
+main.py                       entry point (CLI + --server)
+src/meta_images/
+├── core/                     shared extraction engine (CLI + web API)
+│   ├── facebook.py           story_fbid + media/set parsing
+│   ├── threads.py            thread JSON window parsing
+│   ├── instagram.py          embedded <script type="application/json"> walk
+│   ├── registry.py           platform detection + dispatch
+│   ├── http.py               curl_cffi session, retries, de-escape
+│   └── models.py             Post / ImageRef dataclasses
+├── cli.py                    argparse + orchestration
+├── api/app.py                FastAPI backend (/api/parse, /api/zip, /api/image)
+├── downloader.py             asyncio parallel downloads, resume, md5 dedup
+└── storage.py                layout, naming, Content-Type map, manifest
+web/                          React SPA (Vite + Tailwind)
+tests/                        offline unit + fixture tests
 ```
 
 ## Development
@@ -156,6 +145,7 @@ tests/                     offline unit tests
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest tests -q
+node web/scripts/validate.mjs reports/fixtures   # JS parser parity check
 ```
 
 ## Versioning
