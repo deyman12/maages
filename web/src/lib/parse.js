@@ -106,8 +106,8 @@ export function parseThreadsPost(pageText) {
   const text = deescape(pageText);
   const code = metaContent(pageText, "og:url")?.match(/\/post\/([A-Za-z0-9]+)/)?.[1]
     || text.match(/"thread_id":"gid:\/\/ig:([A-Za-z0-9]+)/)?.[1];
-  const out = { platform: "threads", author: "unknown", caption: null,
-    likes: null, quotes: null, avatarUrl: null, images: [] };
+  const out = { platform: "threads", author: "unknown", postId: code || "unknown",
+    caption: null, likes: null, quotes: null, avatarUrl: null, images: [] };
 
   const anchor = code ? text.indexOf(`"code":"${code}"`) : -1;
   if (anchor < 0) return out;
@@ -143,21 +143,69 @@ export function parseThreadsPost(pageText) {
 }
 
 // ---------- Instagram ----------
+// Non-age-restricted /p/<code>/ pages embed the full media object in a
+// <script type="application/json"> block. Carousel candidates carry only a
+// url; the first one is the original-resolution rendition. Raw text is used
+// here — deescaping would corrupt the JSON blocks.
 
-export function parseInstagramPost(pageText) {
-  const og = metaContent(pageText, "og:image");
-  const desc = metaContent(pageText, "og:description") || "";
-  const title = metaContent(pageText, "og:title") || "";
-  const author = desc.match(/ - ([\w._]+) on /)?.[1]
-    || title.match(/^(.+?) on Instagram/)?.[1] || "unknown";
-  const images = og ? [{ id: imageId(og, 1), index: 1, width: null, height: null, uri: og }] : [];
-  return {
-    platform: "instagram", author, caption: null,
-    likes: Number(desc.match(/([\d,.]+) likes/)?.[1].replace(/[,.]/g, "")) || null,
-    comments: Number(desc.match(/([\d,.]+) comments/)?.[1].replace(/[,.]/g, "")) || null,
-    shares: null, avatarUrl: null, images,
-    warning: images.length
-      ? "Instagram only exposes the first carousel image to anonymous visitors."
-      : "No public image data found for this post.",
-  };
+const IG_SCRIPT_RE = /<script[^>]+type="application\/json"[^>]*>([\s\S]*?)<\/script>/g;
+
+function findInstagramMedia(obj) {
+  const stack = [obj];
+  while (stack.length) {
+    const node = stack.pop();
+    if (Array.isArray(node)) { stack.push(...node); continue; }
+    if (node && typeof node === "object") {
+      if (("carousel_media" in node || "image_versions2" in node)
+        && (String(node.__typename || "").endsWith("Media") || "code" in node)) {
+        return node;
+      }
+      stack.push(...Object.values(node));
+    }
+  }
+  return null;
+}
+
+export function parseInstagramPost(pageText, postUrl = "") {
+  const code = postUrl.match(/instagram\.com\/(?:p|reel|reels)\/([A-Za-z0-9_-]+)/)?.[1] || "unknown";
+  const out = { platform: "instagram", author: "unknown", postId: code,
+    caption: null, likes: null, comments: null, shares: null,
+    avatarUrl: null, images: [], warning: null };
+
+  let media = null;
+  for (const m of pageText.matchAll(IG_SCRIPT_RE)) {
+    if (!m[1].includes("image_versions2")) continue;
+    try { media = findInstagramMedia(JSON.parse(m[1])); } catch { continue; }
+    if (media) break;
+  }
+
+  if (media) {
+    const user = media.user || {};
+    out.author = user.username || media.username || out.author;
+    out.postId = media.code || out.postId;
+    out.caption = media.caption?.text || null;
+    out.likes = media.like_count ?? null;
+    out.comments = media.comment_count ?? null;
+    out.avatarUrl = user.profile_pic_url || media.profile_picture_url || null;
+    const items = media.carousel_media || [media];
+    out.images = items.map((item, i) => {
+      const url = item.image_versions2?.candidates?.[0]?.url;
+      return url ? { id: item.code || media.code || `image${i + 1}`, index: i + 1,
+        width: item.original_width || 0, height: item.original_height || 0, uri: url } : null;
+    }).filter(Boolean);
+  }
+  if (!out.images.length) {
+    const og = metaContent(pageText, "og:image");
+    if (og) {
+      out.images = [{ id: code, index: 1, width: null, height: null, uri: og }];
+      out.warning = "Full carousel not embedded — this post is age-restricted, so only the first image is public.";
+    } else {
+      out.warning = "No public image data found for this post.";
+    }
+  }
+  if (out.author === "unknown") {
+    out.author = (metaContent(pageText, "og:title") || "")
+      .replace(/ on Instagram.*$/, "") || "unknown";
+  }
+  return out;
 }

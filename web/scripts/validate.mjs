@@ -23,9 +23,11 @@ const th = parseThreadsPost(read("threads.html"));
 console.log("Threads:", th.author, "| likes:", th.likes, "| images:", th.images.length,
   th.images.map((i) => `${i.width}x${i.height}`).join(" "));
 
-const ig = parseInstagramPost(read("ig_post.html"));
-console.log("IG:", ig.author, "| likes:", ig.likes, "| comments:", ig.comments, "| images:", ig.images.length);
+const ig = parseInstagramPost(read("ig_post.html"),
+  "https://www.instagram.com/p/DfLvOH7FD12/?utm_source=ig_web_copy_link");
+console.log("IG:", ig.author, "| likes:", ig.likes, "| comments:", ig.comments,
+  "| images:", ig.images.length, ig.images.map((i) => `${i.width}x${i.height}`).join(" "));
 
-const pass = fbImgs.length > 0 && th.images.length > 0 && ig.images.length > 0;
+const pass = fbImgs.length === 8 && th.images.length === 4 && ig.images.length === 3;
 console.log(pass ? "OK — all parsers extracted images" : "FAIL — a parser found nothing");
 process.exit(pass ? 0 : 1);

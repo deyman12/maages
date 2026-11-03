@@ -1,13 +1,54 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  color-scheme: dark;
+  --bg: #e4e8f0;
+  --surface: #e8ecf4;
+  --text: #2b3345;
+  --muted: #6b7690;
+  --accent: #3b82f6;
+  --shadow-out: 8px 8px 18px #c3c9d6, -8px -8px 18px #ffffff;
+  --shadow-out-sm: 4px 4px 10px #c3c9d6, -4px -4px 10px #ffffff;
+  --shadow-in: inset 5px 5px 10px #c3c9d6, inset -5px -5px 10px #ffffff;
+  --shadow-in-sm: inset 3px 3px 6px #c3c9d6, inset -3px -3px 6px #ffffff;
 }
 
-body {
-  font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Inter, sans-serif;
-  background: #060913;
+.dark {
+  --bg: #232733;
+  --surface: #262b38;
+  --text: #d7deeb;
+  --muted: #8a94ab;
+  --accent: #60a5fa;
+  --shadow-out: 8px 8px 18px #161a22, -8px -8px 18px #333a4b;
+  --shadow-out-sm: 4px 4px 10px #161a22, -4px -4px 10px #333a4b;
+  --shadow-in: inset 5px 5px 10px #161a22, inset -5px -5px 10px #333a4b;
+  --shadow-in-sm: inset 3px 3px 6px #161a22, inset -3px -3px 6px #333a4b;
 }
 
-.scroll-thin::-webkit-scrollbar { width: 6px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: #3b4368; border-radius: 3px; }
+html, body { background: var(--bg); color: var(--text); }
+body { font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif; }
+
+.neu { background: var(--surface); border-radius: 1.4rem; box-shadow: var(--shadow-out); }
+.neu-sm { background: var(--surface); border-radius: 0.9rem; box-shadow: var(--shadow-out-sm); }
+.neu-inset { background: var(--surface); border-radius: 1rem; box-shadow: var(--shadow-in); }
+.neu-inset-sm { background: var(--surface); border-radius: 0.7rem; box-shadow: var(--shadow-in-sm); }
+
+.neu-btn {
+  background: var(--surface);
+  border-radius: 0.9rem;
+  box-shadow: var(--shadow-out-sm);
+  transition: box-shadow .15s ease, transform .1s ease;
+  color: var(--text);
+}
+.neu-btn:hover { transform: translateY(-1px); }
+.neu-btn:active, .neu-btn[aria-pressed="true"] {
+  box-shadow: var(--shadow-in-sm);
+  transform: translateY(0);
+}
+.neu-btn:disabled { opacity: .45; transform: none; }
+
+.text-muted { color: var(--muted); }
+.text-accent { color: var(--accent); }
+
+.thumb { box-shadow: var(--shadow-out-sm); border-radius: 0.8rem; }

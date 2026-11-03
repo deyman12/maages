@@ -1,158 +1,237 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { makeFetcher } from "./lib/proxy.js";
-import { detectPlatform, grabPost, extFromContentType, imageFileName } from "./lib/grab.js";
-import { buildZip, saveBlob } from "./lib/zip.js";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  FiSun, FiMoon, FiDownloadCloud, FiPackage, FiSettings, FiX, FiRefreshCw,
+  FiAlertCircle, FiServer,
+} from "react-icons/fi";
+import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
+import { createEngine, findServer, probeServer, connectServer, getRelay, setRelay } from "./lib/engine.js";
+import { saveBlob } from "./lib/zip.js";
 import PostCard from "./PostCard.jsx";
 
-const EXAMPLES = [
-  "https://web.facebook.com/share/p/1J4E7insiY/",
-  "https://web.facebook.com/share/p/1ByunTmFv5/",
-  "https://www.threads.com/share/IacmJJkA6",
+const SOURCES = [
+  { key: null, label: "Auto", icon: null },
+  { key: "facebook", label: "Facebook", icon: SiFacebook },
+  { key: "threads", label: "Threads", icon: SiThreads },
+  { key: "instagram", label: "Instagram", icon: SiInstagram },
 ];
 
-export default function App() {
-  const [text, setText] = useState("");
-  const [proxyCfg, setProxyCfg] = useState(
-    () => localStorage.getItem("mi_proxy") || "");
-  const [showSettings, setShowSettings] = useState(false);
-  const [posts, setPosts] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [zip, setZip] = useState(null); // {done,total} | null
-  const abort = useRef(null);
+function useTheme() {
+  const [dark, setDark] = useState(() =>
+    document.documentElement.classList.contains("dark"));
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("mi.theme", dark ? "dark" : "light");
+  }, [dark]);
+  return [dark, setDark];
+}
 
-  useEffect(() => localStorage.setItem("mi_proxy", proxyCfg), [proxyCfg]);
+export default function App() {
+  const [dark, setDark] = useTheme();
+  const [urlsText, setUrlsText] = useState("");
+  const [source, setSource] = useState(null);
+  const [posts, setPosts] = useState([]);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [serverBase, setServerBase] = useState(undefined); // undefined = probing
+  const [relay, setRelayTpl] = useState(() => getRelay());
+  const [showSettings, setShowSettings] = useState(false);
+  const [serverDraft, setServerDraft] = useState("");
+  const [relayDraft, setRelayDraft] = useState(relay);
+
+  const refreshConnection = useCallback(async () => {
+    const found = await findServer();
+    setServerBase(found);
+    return found;
+  }, []);
+
+  useEffect(() => { refreshConnection(); }, [refreshConnection]);
+
+  const engine = useMemo(
+    () => createEngine({ serverBase: serverBase ?? null, relay }),
+    [serverBase, relay]);
 
   const urls = useMemo(
-    () => [...new Set(text.split(/\s+/).map((u) => u.trim()).filter((u) => u.startsWith("http")))],
-    [text]);
-  const fetcher = useMemo(() => makeFetcher(proxyCfg), [proxyCfg]);
+    () => urlsText.split(/[\n,\s]+/).map((u) => u.trim()).filter((u) => u.startsWith("http")),
+    [urlsText]);
+  const imageTotal = useMemo(
+    () => posts.reduce((n, p) => n + (p.images?.length || 0), 0), [posts]);
 
-  async function onParse() {
-    if (!urls.length || busy) return;
-    setBusy(true);
-    setPosts(urls.map((u) => ({ url: u, status: "loading" })));
-    const results = await Promise.allSettled(
-      urls.map((u) => grabPost(u, fetcher)));
-    setPosts(results.map((r, i) => r.status === "fulfilled"
-      ? { url: urls[i], status: "ok", post: r.value }
-      : { url: urls[i], status: "error", error: String(r.reason?.message || r.reason) }));
-    setBusy(false);
-  }
+  const status = serverBase !== null && serverBase !== undefined
+    ? { tone: "ok", label: serverBase === window.location.origin
+        ? "Local server connected" : "Server: " + serverBase }
+    : relay ? { tone: "warn", label: "Relay mode" }
+      : serverBase === undefined ? { tone: "idle", label: "Probing backend…" }
+        : { tone: "off", label: "No backend" };
 
-  const okPosts = posts.filter((p) => p.status === "ok").map((p) => p.post);
-
-  async function onImage(post, image) {
-    const blob = await fetcher(image.uri, { as: "blob" });
-    saveBlob(blob, imageFileName(image, extFromContentType(blob.type)));
-  }
-
-  async function onZip(selected) {
-    setZip({ done: 0, total: 0 });
+  async function doFetch() {
+    if (!urls.length) { setError("Paste at least one post URL."); return; }
+    setError(""); setBusy("Fetching posts…");
     try {
-      const blob = await buildZip(selected, fetcher,
-        (done, total) => setZip({ done, total }));
+      const found = await refreshConnection();
+      const active = createEngine({ serverBase: found ?? null, relay });
+      const result = await active.parse(urls, source);
+      setPosts(result);
+      if (result.every((p) => p.error)) {
+        setError("None of the posts could be parsed — see cards below.");
+      }
+    } catch (err) {
+      setError(String(err.message || err));
+    } finally { setBusy(""); }
+  }
+
+  async function doZip(list) {
+    setError(""); setBusy("Building ZIP…");
+    try {
+      const targets = list || urls;
+      const blob = await engine.zip(targets, source);
       saveBlob(blob, "meta-images.zip");
-    } finally {
-      setZip(null);
+    } catch (err) {
+      setError(String(err.message || err));
+    } finally { setBusy(""); }
+  }
+
+  function applySettings() {
+    const base = serverDraft.trim().replace(/\/+$/, "");
+    if (base) {
+      connectServer(base);
+      probeServer(base).then((ok) => setServerBase(ok ? base : null));
+    } else {
+      connectServer(null);
+      refreshConnection();
     }
+    setRelay(relayDraft.trim());
+    setRelayTpl(relayDraft.trim());
+    setShowSettings(false);
   }
 
   return (
-    <div className="min-h-screen text-slate-200">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,.18),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(34,211,238,.10),transparent_50%)]" />
-      <div className="relative mx-auto max-w-5xl px-4 pb-24">
-
-        <header className="pt-14 pb-10 text-center">
-          <h1 className="text-4xl font-black tracking-tight">
-            <span className="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-cyan-300 bg-clip-text text-transparent">
-              meta-images
-            </span>
-          </h1>
-          <p className="mt-3 text-slate-400">
-            Grab <b className="text-slate-200">every</b> image from public Facebook,
-            Threads &amp; Instagram posts — in one batch, as one ZIP.
-            <br className="hidden sm:block" />
-            No login. No server. Nothing to install.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
-            {["facebook", "threads", "instagram"].map((p) => (
-              <span key={p} className="rounded-full border border-slate-700 bg-slate-800/60 px-3 py-1 uppercase tracking-wider text-slate-300">{p}</span>
-            ))}
+    <div className="min-h-screen flex flex-col">
+      <header className="px-4 sm:px-8 pt-6 pb-2 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="neu-sm grid place-items-center w-11 h-11 shrink-0">
+            <svg viewBox="0 0 64 64" className="w-6 h-6" aria-hidden>
+              <path d="M16 46V18l16 15 16-15v28" fill="none" stroke="#3b82f6"
+                strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </div>
-        </header>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate">meta-images</h1>
+            <p className="text-xs text-muted hidden sm:block">every image · one ZIP · no login</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`neu-inset-sm px-3 py-1.5 text-xs font-medium ${status.tone === "ok" ? "text-emerald-500" : status.tone === "warn" ? "text-amber-500" : status.tone === "off" ? "text-rose-400" : "text-muted"}`}>
+            {status.label}
+          </span>
+          <button className="neu-btn w-10 h-10 grid place-items-center" onClick={() => setShowSettings(true)} aria-label="Settings">
+            <FiSettings />
+          </button>
+          <button className="neu-btn w-10 h-10 grid place-items-center" onClick={() => setDark(!dark)} aria-label="Toggle theme">
+            {dark ? <FiSun /> : <FiMoon />}
+          </button>
+        </div>
+      </header>
 
-        <section className="rounded-2xl border border-slate-700/60 bg-slate-900/70 p-4 shadow-2xl shadow-violet-950/40 backdrop-blur">
+      <main className="flex-1 px-4 sm:px-8 py-4 max-w-6xl w-full mx-auto space-y-6">
+        <section className="neu p-5 sm:p-7 space-y-4">
           <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={4}
-            spellCheck={false}
-            placeholder={"Paste post URLs — one per line…\n" + EXAMPLES[0]}
-            className="scroll-thin w-full resize-y rounded-xl border border-slate-700/60 bg-slate-950/70 p-3 font-mono text-sm text-slate-200 placeholder-slate-600 outline-none focus:border-violet-500"
+            className="neu-inset w-full min-h-28 sm:min-h-32 p-4 text-sm outline-none resize-y placeholder:text-[color:var(--muted)] bg-transparent"
+            placeholder={"Paste post URLs — one per line\n\nhttps://www.facebook.com/…\nhttps://www.threads.com/share/…\nhttps://www.instagram.com/p/…"}
+            value={urlsText}
+            onChange={(e) => setUrlsText(e.target.value)}
           />
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button
-              onClick={onParse}
-              disabled={busy || !urls.length}
-              className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-violet-900/50 transition hover:brightness-110 disabled:opacity-40">
-              {busy ? "Scanning…" : `Parse ${urls.length || ""} URL${urls.length > 1 ? "s" : ""}`}
-            </button>
-            <button onClick={() => setText(EXAMPLES.join("\n"))}
-              className="text-xs text-slate-400 underline-offset-2 hover:text-cyan-300 hover:underline">
-              load examples
-            </button>
-            <button onClick={() => setShowSettings((v) => !v)}
-              className="ml-auto text-xs text-slate-400 hover:text-slate-200">
-              {showSettings ? "hide" : "proxy settings"} ⚙
-            </button>
-            <span className="text-xs text-slate-500">{urls.length ? `${urls.length} url(s)` : ""}</span>
-          </div>
-          {showSettings && (
-            <div className="mt-3 rounded-xl border border-slate-700/60 bg-slate-950/60 p-3">
-              <label className="mb-1 block text-xs font-semibold text-slate-400">
-                Custom CORS proxies (one per line, <code className="text-cyan-300">{"{url}"}</code> placeholder)
-              </label>
-              <textarea value={proxyCfg} onChange={(e) => setProxyCfg(e.target.value)}
-                rows={3} spellCheck={false}
-                placeholder={"https://my-worker.example.com/?url={url}"}
-                className="w-full rounded-lg border border-slate-700/60 bg-slate-900 p-2 font-mono text-xs text-slate-300 outline-none focus:border-cyan-500" />
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                Static pages cannot call Meta directly (CORS), so requests are relayed
-                through a CORS proxy. Public defaults are shared and rate-limited —
-                for speed and reliability deploy your own 20-line Cloudflare Worker
-                (see README). Custom entries are tried first.
-              </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex gap-1.5 flex-wrap">
+              {SOURCES.map((s) => (
+                <button key={s.label}
+                  className={`neu-btn px-3.5 py-2 text-xs font-medium flex items-center gap-1.5 ${source === s.key ? "text-accent" : ""}`}
+                  aria-pressed={source === s.key}
+                  onClick={() => setSource(s.key)}>
+                  {s.icon && <s.icon className="w-3.5 h-3.5" />}
+                  {s.label}
+                </button>
+              ))}
             </div>
+            <div className="ml-auto flex gap-2">
+              <button className="neu-btn px-4 py-2.5 text-sm font-semibold flex items-center gap-2"
+                onClick={doFetch} disabled={!!busy}>
+                {busy ? <FiRefreshCw className="animate-spin" /> : <FiDownloadCloud />}
+                {busy || "Fetch"}
+              </button>
+              <button className="neu-btn px-4 py-2.5 text-sm font-semibold flex items-center gap-2 text-accent"
+                onClick={() => doZip()} disabled={!!busy || !urls.length}>
+                <FiPackage /> ZIP {imageTotal ? `(${imageTotal})` : ""}
+              </button>
+            </div>
+          </div>
+          {urls.length > 0 && (
+            <p className="text-xs text-muted">{urls.length} URL{urls.length > 1 ? "s" : ""} detected</p>
           )}
         </section>
 
-        {zip && (
-          <div className="fixed inset-x-0 bottom-0 z-50 border-t border-violet-500/30 bg-slate-900/95 px-4 py-3 backdrop-blur">
-            <div className="mx-auto flex max-w-5xl items-center gap-4 text-sm">
-              <span className="font-semibold text-violet-300">Packing ZIP…</span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800">
-                <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-all"
-                  style={{ width: zip.total ? `${(zip.done / zip.total) * 100}%` : "30%" }} />
-              </div>
-              <span className="font-mono text-xs text-slate-400">{zip.done}/{zip.total || "?"}</span>
+        {serverBase === null && !relay && (
+          <section className="neu p-5 sm:p-6 flex gap-4 items-start">
+            <FiAlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+            <div className="text-sm space-y-2">
+              <p className="font-semibold">No backend connected</p>
+              <p className="text-muted">
+                Browsers can't read Facebook/Threads/Instagram responses directly (CORS),
+                so this page needs a backend you control. Run this in the project:
+              </p>
+              <code className="neu-inset-sm block px-3 py-2 text-xs">python main.py --server</code>
+              <p className="text-muted">
+                then <button className="text-accent font-medium underline-offset-2 hover:underline" onClick={refreshConnection}>reconnect</button>
+                {" "}to <b>http://127.0.0.1:8765</b> — or paste your own relay URL in
+                {" "}<button className="text-accent font-medium underline-offset-2 hover:underline" onClick={() => setShowSettings(true)}>settings</button>.
+              </p>
             </div>
+          </section>
+        )}
+
+        {error && (
+          <div className="neu p-4 text-sm text-rose-400 flex items-center gap-3">
+            <FiX className="shrink-0" onClick={() => setError("")} />
+            <span className="flex-1">{error}</span>
           </div>
         )}
 
-        <section className="mt-8 space-y-6">
-          {posts.map((p, i) => (
-            <PostCard key={p.url + i} result={p} busy={!!zip}
-              onImage={(img) => onImage(p.post, img)}
-              onZip={(selected) => onZip(selected)} />
-          ))}
-        </section>
+        {posts.length > 0 && (
+          <section className="grid gap-5 md:grid-cols-2">
+            {posts.map((p, i) => (
+              <PostCard key={p.sourceUrl + i} post={p} engine={engine} onZipOne={doZip} busy={!!busy} />
+            ))}
+          </section>
+        )}
+      </main>
 
-        <footer className="mt-16 text-center text-xs text-slate-600">
-          meta-images · MIT licensed · inspired by{" "}
-          <span className="text-slate-500">fbimages-cli</span> · public posts only,
-          respect creators' rights
-        </footer>
-      </div>
+      <footer className="px-4 py-6 text-center text-xs text-muted">
+        meta-images v0.3.0 · MIT licensed · crafted by{" "}
+        <a href="https://github.com/motebaya" className="text-accent font-semibold hover:underline" rel="noreferrer">motebaya</a>
+      </footer>
+
+      {showSettings && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setShowSettings(false)}>
+          <div className="neu w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-bold flex items-center gap-2"><FiServer /> Backend</h2>
+            <label className="block text-xs text-muted space-y-1.5">
+              Local server URL (leave empty to auto-detect)
+              <input className="neu-inset-sm w-full p-3 text-sm outline-none bg-transparent"
+                placeholder="http://127.0.0.1:8765"
+                value={serverDraft} onChange={(e) => setServerDraft(e.target.value)} />
+            </label>
+            <label className="block text-xs text-muted space-y-1.5">
+              Personal relay template (optional, {'{url}'} = encoded target)
+              <input className="neu-inset-sm w-full p-3 text-sm outline-none bg-transparent"
+                placeholder="https://your-worker.workers.dev/?url={url}"
+                value={relayDraft} onChange={(e) => setRelayDraft(e.target.value)} />
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button className="neu-btn px-4 py-2 text-sm" onClick={() => setShowSettings(false)}>Cancel</button>
+              <button className="neu-btn px-4 py-2 text-sm text-accent font-semibold" onClick={applySettings}>Apply</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

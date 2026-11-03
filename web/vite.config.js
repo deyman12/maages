@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  base: process.env.VITE_BASE || "/fbimages/",
+  // Relative base: the same build works on GitHub Pages under /fbimages/
+  // and when served by `python main.py --server` at the root.
+  base: process.env.VITE_BASE || "./",
   plugins: [react(), tailwindcss()],
 });
