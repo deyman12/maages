@@ -12,3 +12,10 @@ venv/
 
 # personal URL list (kept local)
 urls.txt
+
+# web app
+web/node_modules/
+web/dist/
+
+# internal development artifacts
+reports/

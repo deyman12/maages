@@ -1,0 +1,31 @@
+// Offline parser validation against saved HTML fixtures.
+// Usage: node web/scripts/validate.mjs <fixture-dir>
+// Expected files in <fixture-dir>: fb_post.html, fb_set.html, threads.html, ig_post.html
+import { readFileSync, existsSync } from "fs";
+import { join } from "path";
+import {
+  parseFacebookImages, parseFacebookMeta, parseThreadsPost, parseInstagramPost,
+} from "../src/lib/parse.js";
+
+const dir = process.argv[2];
+if (!dir || !existsSync(dir)) {
+  console.error("usage: node validate.mjs <fixture-dir> (needs fb_post.html, fb_set.html, threads.html, ig_post.html)");
+  process.exit(2);
+}
+const read = (f) => readFileSync(join(dir, f), "utf-8");
+
+const fb = parseFacebookMeta("https://web.facebook.com/x/posts/pfbidABC", read("fb_post.html"));
+console.log("FB meta:", fb.author, "| story:", fb.storyFbid, "| caption:", (fb.caption || "").slice(0, 40));
+const fbImgs = parseFacebookImages(read("fb_set.html"));
+console.log("FB set images:", fbImgs.length, fbImgs.map((i) => `${i.width}x${i.height}`).join(" "));
+
+const th = parseThreadsPost(read("threads.html"));
+console.log("Threads:", th.author, "| likes:", th.likes, "| images:", th.images.length,
+  th.images.map((i) => `${i.width}x${i.height}`).join(" "));
+
+const ig = parseInstagramPost(read("ig_post.html"));
+console.log("IG:", ig.author, "| likes:", ig.likes, "| comments:", ig.comments, "| images:", ig.images.length);
+
+const pass = fbImgs.length > 0 && th.images.length > 0 && ig.images.length > 0;
+console.log(pass ? "OK — all parsers extracted images" : "FAIL — a parser found nothing");
+process.exit(pass ? 0 : 1);

@@ -80,6 +80,34 @@ downloads/
 File extensions come from the response `Content-Type`, not the CDN URL —
 Facebook's `.png` paths frequently serve JPEG data.
 
+## Web app — `meta-images` (static, no backend)
+
+A React + Tailwind single-page app under `web/` that does the same extraction
+entirely in the browser: paste many URLs, preview metadata (author, caption,
+likes where exposed), grab single images or one ZIP for the whole batch.
+Deploys to GitHub Pages as pure static files — see `.github/workflows/pages.yml`.
+
+```bash
+cd web
+npm install
+npm run dev        # local development
+npm run build      # outputs dist/ for GitHub Pages (base: /fbimages/)
+```
+
+**The CORS reality.** A static page cannot call facebook.com directly — the
+browser blocks it and Meta sends no CORS headers. The app therefore relays
+requests through a CORS proxy: shared public proxies are configured as
+defaults, but they are rate-limited and sometimes down. For reliable use,
+deploy the included 20-line Cloudflare Worker (`web/worker/`) for free and
+paste its URL into the app's proxy settings. No infrastructure you have to
+maintain — still fully serverless.
+
+| Platform | Web app support |
+|----------|-----------------|
+| Facebook | ✅ all carousel images at max resolution |
+| Threads  | ✅ all images incl. **original resolution**, caption, likes |
+| Instagram| ⚠ first image only (anonymous SSR limit — see below) |
+
 ## How it works
 
 Facebook server-renders only the **first 5** carousel images on the post page;
@@ -94,6 +122,12 @@ session. This tool sidesteps that:
    signed URLs).
 
 Verified on a real 8-image post: 8/8 recovered in a single anonymous run.
+
+Platform specifics: **Threads** embeds its full `carousel_media` JSON
+(including original-resolution candidates, caption and like count) directly
+in the post page — even richer than Facebook. **Instagram** locked its
+carousel data behind login in 2026; only the first image survives
+anonymously via `og:image`.
 
 ## Limitations
 
