@@ -107,6 +107,43 @@ in — they're unreliable and your URLs aren't private when they relay them.
 | Threads   | ✅ all images incl. **original resolution**, caption, likes, quotes |
 | Instagram | ✅ full carousel + metadata on non-age-gated posts (age-gated posts only expose the first image anonymously) |
 
+## Server API reference
+
+With `python main.py --server` running, the same functionality the CLI
+exposes is available over HTTP (all requests are same-origin JSON):
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/health` | GET | liveness + version probe (the UI uses this to auto-connect) |
+| `/api/parse` | POST | parse URLs, return image URIs + metadata as JSON |
+| `/api/image?url=&platform=` | GET | relay raw bytes from Meta CDN hosts (host-allowlisted) |
+| `/api/zip` | POST | fetch every image of every URL and stream one ZIP |
+| `/` | GET | the built web UI (`web/dist`, if present) |
+
+```bash
+# parse
+curl -X POST http://127.0.0.1:8765/api/parse \
+  -H "Content-Type: application/json" \
+  -d '{"urls": ["https://www.threads.com/share/IacmJJkA6"], "source": null}'
+
+# zip (prints the archive to a file)
+curl -X POST http://127.0.0.1:8765/api/zip \
+  -H "Content-Type: application/json" \
+  -d '{"urls": ["https://www.instagram.com/p/DfLvOH7FD12/"]}' -o posts.zip
+```
+
+`/api/parse` returns, per post: `platform`, `author`, `postId`, `caption`,
+`avatarUrl`, `likes`, `comments`, `shares`, `warning` and `images[]`
+(`id`, `index`, `width`, `height`, `uri`). `source` may force
+`"facebook" | "threads" | "instagram"`; `null` auto-detects from the URL.
+The ZIP uses the CLI's folder layout (`<platform>/<author>/<post_id>/…`)
+and includes a `_metadata.json` per post.
+
+The API binds to `127.0.0.1` by default and only proxies image URLs on
+Meta's own CDN hosts, so it cannot be turned into an open proxy. If you
+start it with `--host 0.0.0.0`, be aware you are exposing it to your whole
+network.
+
 ## How it works
 
 1. Resolve the (short) URL with `curl_cffi` Chrome impersonation.
