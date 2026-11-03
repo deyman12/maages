@@ -4,10 +4,11 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .core.http import new_session
+from .core.registry import parse_post
 from .downloader import download_post
-from .extract import collect_images, new_session, resolve_post
 
-LOG = logging.getLogger("fbimages")
+LOG = logging.getLogger("meta_images")
 
 DEFAULT_OUTPUT = Path(__file__).resolve().parents[2] / "downloads"
 
@@ -39,18 +40,30 @@ def collect_urls(args) -> list[str]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="fbimages",
-        description="Download all images from public Facebook multi-image "
-                    "posts anonymously (no login, no cookies).")
+        prog="meta-images",
+        description="Download all images from public Facebook, Threads and "
+                    "Instagram posts anonymously (no login, no cookies).")
     parser.add_argument("urls", nargs="*",
-                        help="Post URLs (accepts /share/p/... short links) "
-                             "or .txt files with one URL per line")
+                        help="Post URLs (accepts short share links) or "
+                             ".txt files with one URL per line")
     parser.add_argument("-f", "--file", action="append", metavar="PATH",
                         help="Text file with one URL per line (repeatable)")
+    parser.add_argument("-s", "--source", choices=["facebook", "threads",
+                                                   "instagram"],
+                        help="Force a platform instead of auto-detecting "
+                             "from the URL")
     parser.add_argument("-w", "--workers", type=int, default=4,
                         help="Parallel image downloads per post (default: 4)")
     parser.add_argument("-n", "--dry-run", action="store_true",
                         help="Discover and list images without downloading")
+    parser.add_argument("--server", action="store_true",
+                        help="Start the local web UI + API server instead of "
+                             "downloading")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="Server bind address for --server "
+                             "(default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8765,
+                        help="Server port for --server (default: 8765)")
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="Debug logging")
     parser.add_argument("--version", action="version",
@@ -58,11 +71,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def run_server(host: str, port: int) -> int:
+    try:
+        import uvicorn
+    except ImportError:
+        LOG.error("Web server needs uvicorn and fastapi. Install them with:")
+        LOG.error("    pip install -r requirements.txt")
+        return 2
+    from .api.app import create_app
+    app = create_app()
+    LOG.info("Web UI ready at http://%s:%d/", host, port)
+    uvicorn.run(app, host=host, port=port, log_level="warning")
+    return 0
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
+
+    if args.server:
+        return run_server(args.host, args.port)
 
     urls = collect_urls(args)
     if not urls:
@@ -75,15 +105,16 @@ def main(argv=None) -> int:
     for url in urls:
         LOG.info("=== Processing %s ===", url)
         try:
-            post = collect_images(session, resolve_post(session, url))
+            post = parse_post(url, session=session, platform=args.source)
             if not post.images:
-                LOG.error("No images found for %s", url)
+                LOG.error("No images found for %s (%s)", url,
+                          post.warning or "empty result")
                 failures += 1
                 continue
             if args.dry_run:
                 for img in post.images:
                     LOG.info("[dry-run] %s/%s_%02d  %dx%d  %s", post.slug,
-                             img.photo_id, img.index, img.width, img.height,
+                             img.image_id, img.index, img.width, img.height,
                              img.uri.split("?")[0])
                 continue
             entries, failed = download_post(post, root, args.workers)

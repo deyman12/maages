@@ -6,9 +6,9 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .models import ImageRef, Post
+from .core.models import ImageRef, Post
 
-LOG = logging.getLogger("fbimages.storage")
+LOG = logging.getLogger("meta_images.storage")
 
 SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 EXT_BY_CONTENT_TYPE = {
@@ -36,21 +36,25 @@ def ext_for(content_type: str, uri: str) -> str:
 
 
 def post_dir(root: Path, post: Post) -> Path:
-    return root / sanitize(post.author) / sanitize(post.post_id)
+    return root / post.platform / sanitize(post.author) / sanitize(post.post_id)
 
 
 def filename_for(image: ImageRef, ext: str) -> str:
-    return "{}_{:02d}.{}".format(image.photo_id, image.index, ext)
+    return "{}_{:02d}.{}".format(image.image_id, image.index, ext)
 
 
 def write_manifest(directory: Path, post: Post, entries: list[dict]) -> None:
     manifest = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "platform": post.platform,
         "source_url": post.source_url,
         "canonical_url": post.canonical_url.split("?")[0],
         "author": post.author,
         "post_id": post.post_id,
-        "story_fbid": post.story_fbid,
+        "caption": post.caption,
+        "likes": post.likes,
+        "comments": post.comments,
+        "shares": post.shares,
         "image_count": len(entries),
         "images": entries,
     }

@@ -1,8 +1,10 @@
 from pathlib import Path
 
-from fbimages.extract import deescape, extract_images
-from fbimages.models import Post
-from fbimages.storage import ext_for, filename_for, post_dir, sanitize
+from meta_images.core.facebook import extract_images
+from meta_images.core.http import deescape
+from meta_images.core.models import ImageRef, Post
+from meta_images.core.registry import detect_platform
+from meta_images.storage import ext_for, filename_for, post_dir, sanitize
 
 
 def _node(photo_id, height=1372, width=1080):
@@ -15,7 +17,7 @@ def _node(photo_id, height=1372, width=1080):
 def test_extract_images_dedupes_and_orders():
     page = _node("111") + _node("222") + _node("111")
     images = extract_images(page)
-    assert [i.photo_id for i in images] == ["111", "222"]
+    assert [i.image_id for i in images] == ["111", "222"]
     assert [i.index for i in images] == [1, 2]
     assert images[0].width == 1080 and images[0].height == 1372
 
@@ -24,7 +26,7 @@ def test_extract_images_handles_viewer_image_key():
     page = ('"viewer_image":{"height":900,"width":600,"uri":'
             '"https://scontent.test.fbcdn.net/a.jpg?b=1"},"id":"42"')
     images = extract_images(deescape(page))
-    assert images[0].photo_id == "42"
+    assert images[0].image_id == "42"
 
 
 def test_deescape_unifies_escaped_payloads():
@@ -39,17 +41,22 @@ def test_content_type_wins_over_url_extension():
     assert ext_for("text/html", "x/a.bin") == "jpg"
 
 
+def test_detect_platform():
+    assert detect_platform("https://www.threads.com/share/x") == "threads"
+    assert detect_platform("https://www.instagram.com/p/ABC/") == "instagram"
+    assert detect_platform("https://web.facebook.com/share/p/x") == "facebook"
+    assert detect_platform("https://example.com") is None
+
+
 def test_naming_and_paths():
-    post = Post(source_url="", canonical_url="", author="some.page",
-                post_id="pfbid0ABC", story_fbid="1")
+    post = Post(platform="facebook", source_url="", canonical_url="",
+                author="some.page", post_id="122180468162651336")
     directory = post_dir(Path("downloads"), post)
     assert str(directory).replace("\\", "/").endswith(
-        "downloads/some.page/pfbid0ABC")
+        "downloads/facebook/some.page/122180468162651336")
     assert sanitize("weird/name!!") == "weird_name"
 
 
 def test_filename_for():
-    class Img:
-        photo_id = "122180467790651336"
-        index = 3
-    assert filename_for(Img(), "jpg") == "122180467790651336_03.jpg"
+    image = ImageRef(image_id="122180467790651336", index=3, uri="x")
+    assert filename_for(image, "jpg") == "122180467790651336_03.jpg"
