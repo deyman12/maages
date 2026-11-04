@@ -190,24 +190,25 @@ export default function App() {
             </div>
           </div>
 
-          {urls.length > 0 && (
-            <div className="text-xs flex flex-wrap gap-x-3 gap-y-1">
-              <span className="text-muted">{validCount}/{urls.length} URL{urls.length > 1 ? "s" : ""} valid</span>
-              {invalid.map((c) => (
-                <span key={c.url} className="text-rose-400 break-all">✕ {c.url} — {c.reason}</span>
-              ))}
+          {/* Bottom row inside the card: validity left, history right. */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-xs flex flex-wrap gap-x-3 gap-y-1 min-w-0">
+              {urls.length > 0 && (
+                <>
+                  <span className="text-muted">{validCount}/{urls.length} URL{urls.length > 1 ? "s" : ""} valid</span>
+                  {invalid.map((c) => (
+                    <span key={c.url} className="text-rose-400 break-all">✕ {c.url} — {c.reason}</span>
+                  ))}
+                </>
+              )}
             </div>
-          )}
+            <button className="flex items-center gap-1.5 text-[11px] text-muted hover:text-accent transition shrink-0 ml-auto"
+              onClick={() => setShowHistory(true)} aria-label="Open URL history">
+              <FiClock className="w-3.5 h-3.5" />
+              History{historyCount > 0 ? ` (${historyCount})` : ""}
+            </button>
+          </div>
         </section>
-
-        {/* History trigger: directly below the card, bottom-right. */}
-        <div className="flex justify-end -mt-3">
-          <button className="flex items-center gap-1.5 text-[11px] text-muted hover:text-accent transition"
-            onClick={() => setShowHistory(true)} aria-label="Open URL history">
-            <FiClock className="w-3.5 h-3.5" />
-            History{historyCount > 0 ? ` (${historyCount})` : ""}
-          </button>
-        </div>
 
         {serverBase === null && !relay && (
           <section className="neu p-5 sm:p-6 flex gap-4 items-start">
