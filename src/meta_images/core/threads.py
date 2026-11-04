@@ -17,7 +17,7 @@ CODE_RE = re.compile(r'"thread_id":"gid://ig/([A-Za-z0-9]+)')
 USERNAME_RE = re.compile(r'"username":"([^"]+)')
 LIKE_RE = re.compile(r'"like_count":(\d+)')
 QUOTE_RE = re.compile(r'"quote_count":(\d+)')
-AVATAR_RE = re.compile(r'"profile_image_url":"([^"]+)')
+AVATAR_RE = re.compile(r'"profile_pic_url":"([^"]+)')
 CAPTION_RE = re.compile(r'"caption":\{"text":"((?:[^"\\]|\\.)*)"')
 
 
@@ -65,7 +65,11 @@ def _pick_best(candidates):
     return best
 
 
-def _image_id(uri: str, index: int) -> str:
+def _image_id(item: dict, uri: str, index: int) -> str:
+    if item.get("pk"):
+        return str(item["pk"])
+    if item.get("code"):
+        return str(item["code"])
     m = re.search(r"/v/([^/?]+)", uri)
     return re.sub(r"[^\w.-]+", "_", m.group(1)) if m else "image{}".format(index)
 
@@ -119,7 +123,7 @@ def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
         if not best:
             continue
         width, height, url = best
-        images.append(ImageRef(image_id=_image_id(url, i), index=i,
+        images.append(ImageRef(image_id=_image_id(item, url, i), index=i,
                                width=width, height=height, uri=url))
     post.images = images
     LOG.info("%s: found %d image(s)", post.slug, len(images))

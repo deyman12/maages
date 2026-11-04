@@ -52,7 +52,8 @@ def _images(post: dict) -> list[ImageRef]:
         if not url:
             continue
         images.append(ImageRef(
-            image_id=item.get("code") or post.get("code") or "image", index=i,
+            image_id=str(item.get("pk") or item.get("code")
+                         or post.get("code") or "image"), index=i,
             width=item.get("original_width") or 0,
             height=item.get("original_height") or 0, uri=url))
     return images

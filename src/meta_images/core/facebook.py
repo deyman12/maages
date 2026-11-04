@@ -5,6 +5,7 @@ Relies on one observed quirk: the post page server-renders only the first
 them at full viewer resolution.
 """
 
+import json
 import logging
 import re
 
@@ -23,6 +24,21 @@ PERMALINK_SLUG_RE = re.compile(
     r'"comet_permalink_url":"https://web\.facebook\.com/([^/"]+)/posts/')
 ACTOR_PHOTO_RE = re.compile(
     r'"actor_photo"[\s\S]{0,400}?"uri":"(https://scontent[^"]+)"')
+# og:description is truncated by Facebook itself (~216 chars + "...");
+# the untruncated story text is embedded further down the page.
+STORY_TEXT_RE = re.compile(r'"story":\{"message":\{"text":"((?:[^"\\]|\\.)*)"')
+
+
+def _full_caption(page: str, fallback: str | None) -> str | None:
+    m = STORY_TEXT_RE.search(page)
+    if m:
+        try:
+            text = json.loads('"{}"'.format(m.group(1)))
+            if text:
+                return text
+        except ValueError:
+            pass
+    return fallback
 
 
 def set_url(story_fbid: str) -> str:
@@ -65,7 +81,8 @@ def parse(session, url: str) -> Post:
     avatar_match = ACTOR_PHOTO_RE.search(page)
     post = Post(platform="facebook", source_url=url, canonical_url=canonical,
                 author=author, post_id=story_fbid,
-                caption=meta_content(resp.text, "og:description"),
+                caption=_full_caption(page,
+                                      meta_content(resp.text, "og:description")),
                 avatar_url=avatar_match.group(1) if avatar_match else None)
 
     # The photo-set page carries every image; the post page only the first 5.

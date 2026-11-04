@@ -9,7 +9,7 @@ import re
 PATTERNS = {
     "threads": re.compile(
         r"^https?://(?:www\.|m\.)?threads\.com/"
-        r"(?:share/[A-Za-z0-9]+|@[A-Za-z0-9._]+/post/[A-Za-z0-9_-]+)/?"
+        r"(?:share/[A-Za-z0-9_-]+|@[A-Za-z0-9._]+/post/[A-Za-z0-9_-]+)/?"
         r"(?:[?#].*)?$"),
     "instagram": re.compile(
         r"^https?://(?:www\.|m\.)?instagram\.com/"
