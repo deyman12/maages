@@ -112,6 +112,48 @@ in an `<img>` tag works cross-origin; *reading* the post HTML does not. That's
 why the local server exists, and why shared public CORS proxies are not built
 in — they're unreliable and your URLs aren't private when they relay them.
 
+### Deploying a personal relay
+
+Only needed if you want the static GitHub Pages UI to work *without* running
+`python main.py --server` on the machine you browse from. A relay is any
+endpoint **you control** that can (1) fetch `facebook.com` / `threads.com` /
+`instagram.com` pages and (2) add `Access-Control-Allow-Origin` to its
+responses — all parsing then happens in your browser with the same extractors
+ported to TS. In the app's settings use the template
+`https://<your-endpoint>?url={url}` (`{url}` = URL-encoded target).
+
+**Cloudflare Workers (recommended: free plan, no card, edge-deployed):**
+
+```bash
+npm i -g wrangler
+wrangler login
+cd web/worker
+# create wrangler.toml:
+#   name = "maages-relay"
+#   main = "meta-images-proxy.worker.js"
+npx wrangler deploy
+# → https://maages-relay.<your-subdomain>.workers.dev
+```
+
+Paste that URL (with `?url={url}`) into the app's gear → *Personal relay*.
+
+**Cloudflare is not the only option** — anything meeting the two requirements
+above works:
+
+| Host | Notes |
+|------|-------|
+| Vercel / Netlify Functions | one small serverless function: fetch + return with `access-control-allow-origin: *` |
+| Deno Deploy | the example worker runs nearly verbatim (same Fetch/`Response` API) |
+| VPS / home server / nginx | `proxy_pass` + `add_header Access-Control-Allow-Origin`; or run `python main.py --server` on a home box and point the Pages UI at its `/api` |
+| Bun / Node on any box | ~20-line script mirroring `web/worker/meta-images-proxy.worker.js` |
+
+Two rules for any relay you deploy:
+
+- **Keep the Meta-host allowlist** (the example worker has one) — without it
+  your endpoint is an open proxy that others can abuse.
+- The relay sees every URL you paste; that's exactly why Maages only ever
+  suggests relays *you* own and refuses to bundle public CORS proxies.
+
 | Platform | Support |
 |----------|---------|
 | Facebook  | ✅ all carousel images at max viewer resolution |
