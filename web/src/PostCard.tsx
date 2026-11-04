@@ -1,20 +1,29 @@
-import { useState } from "react";
 import {
   FiHeart, FiMessageCircle, FiShare2, FiDownload, FiPackage, FiAlertCircle,
 } from "react-icons/fi";
 import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
+import type { IconType } from "react-icons";
+import type { Engine, Post } from "./lib/types";
 
-const PLATFORM_ICON = { facebook: SiFacebook, threads: SiThreads, instagram: SiInstagram };
+const PLATFORM_ICON: Record<string, IconType> = {
+  facebook: SiFacebook, threads: SiThreads, instagram: SiInstagram,
+};
 
-function fmt(n) {
+function fmt(n: number | null | undefined): string | null {
   if (n == null) return null;
   if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
   if (n >= 1000) return (n / 1000).toFixed(1) + "k";
   return String(n);
 }
 
-export default function PostCard({ post, engine, onZipOne, busy }) {
-  const [openCaption, setOpenCaption] = useState(false);
+interface Props {
+  post: Post;
+  engine: Engine;
+  onZipOne: (urls: string[]) => void;
+  busy: boolean;
+}
+
+export default function PostCard({ post, engine, onZipOne, busy }: Props) {
   const Icon = PLATFORM_ICON[post.platform] || FiAlertCircle;
 
   if (post.error) {
@@ -31,9 +40,9 @@ export default function PostCard({ post, engine, onZipOne, busy }) {
   }
 
   const stats = [
-    [FiHeart, fmt(post.likes), "likes"],
-    [FiMessageCircle, fmt(post.comments), "comments"],
-    [FiShare2, fmt(post.shares), "shares"],
+    [FiHeart, fmt(post.likes), "likes"] as const,
+    [FiMessageCircle, fmt(post.comments), "comments"] as const,
+    [FiShare2, fmt(post.shares), "shares"] as const,
   ].filter(([, v]) => v !== null);
 
   return (
@@ -41,7 +50,7 @@ export default function PostCard({ post, engine, onZipOne, busy }) {
       <div className="flex items-center gap-3">
         {post.avatarUrl
           ? <img src={post.avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover shrink-0"
-                 onError={(e) => { e.target.style.display = "none"; }} />
+                 onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
           : <div className="w-10 h-10 rounded-full neu-inset-sm grid place-items-center shrink-0"><Icon className="w-5 h-5 text-accent" /></div>}
         <div className="min-w-0 flex-1">
           <p className="font-bold text-sm truncate">@{post.author}</p>
@@ -70,8 +79,7 @@ export default function PostCard({ post, engine, onZipOne, busy }) {
       )}
 
       {post.caption && (
-        <p className={`neu-inset-sm text-xs p-3 whitespace-pre-wrap break-words cursor-pointer ${openCaption ? "" : "line-clamp-3"}`}
-           onClick={() => setOpenCaption(!openCaption)} title="Click to expand/collapse">
+        <p className="neu-inset-sm text-xs p-3 whitespace-pre-wrap break-words">
           {post.caption}
         </p>
       )}

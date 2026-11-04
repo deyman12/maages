@@ -1,0 +1,49 @@
+export interface ImageRef {
+  id: string;
+  index: number;
+  width: number | null;
+  height: number | null;
+  uri: string;
+}
+
+export type Platform = "facebook" | "threads" | "instagram";
+
+export interface Post {
+  platform: Platform | "unknown";
+  author: string;
+  postId: string;
+  sourceUrl: string;
+  canonicalUrl?: string;
+  caption: string | null;
+  avatarUrl: string | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  quotes?: number | null;
+  warning: string | null;
+  images: ImageRef[];
+  error?: string;
+}
+
+export interface RejectedUrl {
+  url: string;
+  reason: string;
+}
+
+export interface ParseResult {
+  posts: Post[];
+  rejected: RejectedUrl[];
+}
+
+export interface ZipResult {
+  blob: Blob;
+  filename: string;
+}
+
+export interface Engine {
+  mode: "server" | "relay" | "none";
+  parse(urls: string[], source: Platform | null): Promise<ParseResult>;
+  zip(urls: string[], source: Platform | null,
+      onProgress?: (done: number, total: number) => void): Promise<ZipResult>;
+  downloadHref(post: Post, image: ImageRef): string | null;
+}

@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FiSun, FiMoon, FiDownloadCloud, FiPackage, FiSettings, FiX, FiRefreshCw,
-  FiAlertCircle, FiServer,
+  FiAlertCircle, FiServer, FiZap, FiClock, FiGithub,
 } from "react-icons/fi";
+import { FaCopyright } from "react-icons/fa";
 import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
-import { createEngine, findServer, probeServer, connectServer, getRelay, setRelay } from "./lib/engine.js";
-import { classifyUrl } from "./lib/validate.js";
-import { saveBlob } from "./lib/zip.js";
-import PostCard from "./PostCard.jsx";
+import type { IconType } from "react-icons";
+import { createEngine, findServer, probeServer, connectServer, getRelay, setRelay } from "./lib/engine";
+import { classifyUrl } from "./lib/validate";
+import { saveBlob } from "./lib/zip";
+import { addHistory, listHistory } from "./lib/history";
+import type { Platform } from "./lib/types";
+import PostCard from "./PostCard";
+import HistoryModal from "./HistoryModal";
 
-const SOURCES = [
-  { key: null, label: "Auto", icon: null },
+const SOURCES: { key: Platform | null; label: string; icon: IconType }[] = [
+  { key: null, label: "Auto", icon: FiZap },
   { key: "facebook", label: "Facebook", icon: SiFacebook },
   { key: "threads", label: "Threads", icon: SiThreads },
   { key: "instagram", label: "Instagram", icon: SiInstagram },
 ];
 
-function useTheme() {
+function useTheme(): [boolean, (d: boolean) => void] {
   const [dark, setDark] = useState(() =>
     document.documentElement.classList.contains("dark"));
   useEffect(() => {
@@ -29,13 +34,15 @@ function useTheme() {
 export default function App() {
   const [dark, setDark] = useTheme();
   const [urlsText, setUrlsText] = useState("");
-  const [source, setSource] = useState(null);
-  const [posts, setPosts] = useState([]);
+  const [source, setSource] = useState<Platform | null>(null);
+  const [posts, setPosts] = useState<import("./lib/types").Post[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [serverBase, setServerBase] = useState(undefined); // undefined = probing
+  const [serverBase, setServerBase] = useState<string | null | undefined>(undefined); // undefined = probing
   const [relay, setRelayTpl] = useState(() => getRelay());
   const [showSettings, setShowSettings] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyCount, setHistoryCount] = useState(() => listHistory().length);
   const [serverDraft, setServerDraft] = useState("");
   const [relayDraft, setRelayDraft] = useState(relay);
 
@@ -55,7 +62,7 @@ export default function App() {
     () => urlsText.split(/[\n,\s]+/).map((u) => u.trim()).filter((u) => u.startsWith("http")),
     [urlsText]);
   const classified = useMemo(
-    () => urls.map((u) => ({ url: u, ...classifyUrl(u, source) })),
+    () => urls.map((u) => classifyUrl(u, source)),
     [urls, source]);
   const validCount = classified.filter((c) => c.valid).length;
   const validUrls = useMemo(
@@ -65,14 +72,15 @@ export default function App() {
     () => posts.reduce((n, p) => n + (p.images?.length || 0), 0), [posts]);
 
   const status = serverBase !== null && serverBase !== undefined
-    ? { tone: "ok", label: "Connected" }
-    : relay ? { tone: "warn", label: "Relay" }
-      : serverBase === undefined ? { tone: "idle", label: "Probing…" }
-        : { tone: "off", label: "Offline" };
+    ? { dot: "bg-emerald-500", label: "Connected" }
+    : relay ? { dot: "bg-amber-500", label: "Relay mode" }
+      : serverBase === undefined ? { dot: "bg-gray-400 animate-pulse", label: "Probing backend…" }
+        : { dot: "bg-rose-500", label: "No backend connected" };
 
   async function doFetch() {
     if (!validCount) { setError(validUrls.length ? "None of the pasted URLs are valid post links." : "Paste at least one post URL."); return; }
     setError(""); setBusy("Fetching posts…");
+    addHistory(validUrls); setHistoryCount(listHistory().length);
     try {
       const found = await refreshConnection();
       const active = createEngine({ serverBase: found ?? null, relay });
@@ -81,19 +89,20 @@ export default function App() {
       if (result.length && result.every((p) => p.error)) {
         setError("None of the posts could be parsed — see cards below.");
       }
-    } catch (err) {
-      setError(String(err.message || err));
+    } catch (err: any) {
+      setError(String(err?.message || err));
     } finally { setBusy(""); }
   }
 
-  async function doZip(list) {
+  async function doZip(list?: string[]) {
     setError(""); setBusy("Building ZIP…");
+    const targets = list || validUrls;
+    addHistory(targets); setHistoryCount(listHistory().length);
     try {
-      const targets = list || validUrls;
-      const blob = await engine.zip(targets, source);
-      saveBlob(blob, "meta-images.zip");
-    } catch (err) {
-      setError(String(err.message || err));
+      const { blob, filename } = await engine.zip(targets, source);
+      saveBlob(blob, filename);
+    } catch (err: any) {
+      setError(String(err?.message || err));
     } finally { setBusy(""); }
   }
 
@@ -113,62 +122,74 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="mx-auto w-full max-w-6xl px-4 sm:px-8 pt-6 pb-2 flex items-center justify-end gap-2">
-        <span className={`neu-inset-sm px-3 py-1.5 text-xs font-medium ${status.tone === "ok" ? "text-emerald-500" : status.tone === "warn" ? "text-amber-500" : status.tone === "off" ? "text-rose-400" : "text-muted"}`}>
-          {status.label}
-        </span>
-        <button className="neu-btn w-10 h-10 grid place-items-center" onClick={() => setShowSettings(true)} aria-label="Settings">
-          <FiSettings />
-        </button>
-        <button className="neu-btn w-10 h-10 grid place-items-center" onClick={() => setDark(!dark)} aria-label="Toggle theme">
-          {dark ? <FiSun /> : <FiMoon />}
-        </button>
-      </header>
-
-      <main className="flex-1 px-4 sm:px-8 py-4 max-w-6xl w-full mx-auto space-y-6">
-        <section className="neu p-5 sm:p-7 space-y-4">
+      <main className="flex-1 px-4 sm:px-8 pt-6 pb-4 max-w-6xl w-full mx-auto space-y-6">
+        <section className="neu p-4 sm:p-7 space-y-4">
+          {/* Branding + controls live inside the card; header stays empty. */}
           <div className="flex items-center gap-3">
-            <div className="neu-sm grid place-items-center w-12 h-12 shrink-0">
-              <svg viewBox="0 0 64 64" className="w-7 h-7" aria-hidden>
+            <div className="neu-sm grid place-items-center w-10 h-10 sm:w-12 sm:h-12 shrink-0">
+              <svg viewBox="0 0 64 64" className="w-6 h-6 sm:w-7 sm:h-7" aria-hidden>
                 <path d="M16 46V18l16 15 16-15v28" fill="none" stroke="#3b82f6"
                   strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">meta-images</h1>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-brand text-xl sm:text-2xl font-bold tracking-tight">Maages</h1>
               <p className="text-xs text-muted">every image · one ZIP · no login</p>
             </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className={`w-3 h-3 rounded-full ${status.dot}`}
+                title={status.label} aria-label={status.label} role="status" />
+              <button className="neu-btn w-8 h-8 grid place-items-center" onClick={() => setShowSettings(true)} aria-label="Settings">
+                <FiSettings className="w-4 h-4" />
+              </button>
+              <button className="neu-btn w-8 h-8 grid place-items-center" onClick={() => setDark(!dark)} aria-label="Toggle theme">
+                {dark ? <FiSun className="w-4 h-4" /> : <FiMoon className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
-          <textarea
-            className="neu-inset w-full min-h-28 sm:min-h-32 p-4 text-sm outline-none resize-y placeholder:text-[color:var(--muted)] bg-transparent"
-            placeholder={"Paste post URLs — one per line\n\nhttps://www.facebook.com/…\nhttps://www.threads.com/share/…\nhttps://www.instagram.com/p/…"}
-            value={urlsText}
-            onChange={(e) => setUrlsText(e.target.value)}
-          />
+
+          <div className="relative">
+            <textarea
+              className="neu-inset no-scrollbar w-full min-h-28 sm:min-h-32 p-4 pr-10 text-sm outline-none resize-y placeholder:text-[color:var(--muted)] bg-transparent"
+              placeholder={"Paste post URLs — one per line\n\nhttps://www.facebook.com/…\nhttps://www.threads.com/share/…\nhttps://www.instagram.com/p/…"}
+              value={urlsText}
+              onChange={(e) => setUrlsText(e.target.value)}
+            />
+            {urlsText && (
+              <button className="absolute top-2 right-2 w-7 h-7 grid place-items-center rounded-lg text-muted hover:text-rose-400"
+                onClick={() => setUrlsText("")} aria-label="Clear all URLs" title="Clear all URLs">
+                <FiX className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex gap-1.5 flex-wrap">
+            <div className="flex gap-1.5">
               {SOURCES.map((s) => (
                 <button key={s.label}
-                  className={`neu-btn px-3.5 py-2 text-xs font-medium flex items-center gap-1.5 ${source === s.key ? "text-accent" : ""}`}
-                  aria-pressed={source === s.key}
+                  className={`neu-btn px-2.5 py-2 sm:px-3.5 text-xs font-medium flex items-center gap-1.5 ${source === s.key ? "text-accent" : ""}`}
+                  aria-pressed={source === s.key} aria-label={s.label}
                   onClick={() => setSource(s.key)}>
-                  {s.icon && <s.icon className="w-3.5 h-3.5" />}
-                  {s.label}
+                  <s.icon className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{s.label}</span>
                 </button>
               ))}
             </div>
             <div className="ml-auto flex gap-2">
-              <button className="neu-btn px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-2"
-                onClick={doFetch} disabled={!!busy}>
-                {busy ? <FiRefreshCw className="animate-spin" /> : <FiDownloadCloud />}
-                {busy || "Fetch"}
+              <button className="neu-btn px-3 py-1.5 sm:px-4 sm:py-2.5 text-xs font-semibold flex items-center gap-2"
+                onClick={doFetch} disabled={!!busy} aria-label="Fetch">
+                {busy ? <FiRefreshCw className="animate-spin w-4 h-4" /> : <FiDownloadCloud className="w-4 h-4" />}
+                <span className="hidden sm:inline">{busy || "Fetch"}</span>
               </button>
-              <button className="neu-btn px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-2 text-accent"
-                onClick={() => doZip()} disabled={!!busy || !validCount}>
-                <FiPackage /> ZIP {imageTotal ? `(${imageTotal})` : ""}
+              <button className="neu-btn px-3 py-1.5 sm:px-4 sm:py-2.5 text-xs font-semibold flex items-center gap-2 text-accent"
+                onClick={() => doZip()} disabled={!!busy || !validCount}
+                aria-label={`ZIP${imageTotal ? ` (${imageTotal})` : ""}`}>
+                <FiPackage className="w-4 h-4" />
+                <span className="hidden sm:inline">ZIP {imageTotal ? `(${imageTotal})` : ""}</span>
               </button>
             </div>
           </div>
+
           {urls.length > 0 && (
             <div className="text-xs flex flex-wrap gap-x-3 gap-y-1">
               <span className="text-muted">{validCount}/{urls.length} URL{urls.length > 1 ? "s" : ""} valid</span>
@@ -178,6 +199,15 @@ export default function App() {
             </div>
           )}
         </section>
+
+        {/* History trigger: directly below the card, bottom-right. */}
+        <div className="flex justify-end -mt-3">
+          <button className="flex items-center gap-1.5 text-[11px] text-muted hover:text-accent transition"
+            onClick={() => setShowHistory(true)} aria-label="Open URL history">
+            <FiClock className="w-3.5 h-3.5" />
+            History{historyCount > 0 ? ` (${historyCount})` : ""}
+          </button>
+        </div>
 
         {serverBase === null && !relay && (
           <section className="neu p-5 sm:p-6 flex gap-4 items-start">
@@ -214,10 +244,21 @@ export default function App() {
         )}
       </main>
 
-      <footer className="px-4 py-6 text-center text-xs text-muted">
-        meta-images v0.4.0 · MIT licensed · crafted by{" "}
-        <a href="https://github.com/motebaya" className="text-accent font-semibold hover:underline" rel="noreferrer">motebaya</a>
+      <footer className="px-4 py-6 text-center text-xs text-muted flex items-center justify-center gap-1.5 flex-wrap">
+        <span className="font-brand font-semibold">Maages</span>
+        <span>v0.5.0</span>
+        <span>·</span>
+        <FaCopyright className="w-3 h-3" />
+        <span>{new Date().getFullYear()} made by</span>
+        <a href="https://github.com/motebaya" className="inline-flex items-center gap-1 text-accent font-semibold hover:underline" rel="noreferrer">
+          <FiGithub className="w-3 h-3" /> motebaya
+        </a>
       </footer>
+
+      {showHistory && (
+        <HistoryModal onClose={() => setShowHistory(false)}
+          onCleared={() => setHistoryCount(0)} />
+      )}
 
       {showSettings && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setShowSettings(false)}>

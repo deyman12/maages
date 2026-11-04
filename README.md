@@ -1,4 +1,6 @@
-# meta-images
+# Maages
+
+> formerly `meta-images` — same engine, new name
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -17,8 +19,14 @@ anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
   original-resolution JSON right on the page
 - **Fully anonymous** — Chrome TLS impersonation via `curl_cffi`
 - **Web UI** — `python main.py --server` starts the API *and* serves the
-  React app; open `http://127.0.0.1:8765`, paste URLs, preview metadata,
-  download one ZIP
+  React + TypeScript app; open `http://127.0.0.1:8765`, paste URLs, preview
+  full captions and metadata, download one ZIP
+- **URL history** — every fetched/packed URL is stored in your browser
+  (localStorage) with date & time; scrollable modal with one-click copy,
+  total count and CSV export (`maages_download_history_<timestamp>.csv`)
+- **ZIP naming** — per-post archives are `<author>_<post_id>_<count>.zip`,
+  batch archives `maages_batch_<N>posts_<M>images.zip`; images inside are
+  always `<idImage>_<index>.<ext>` on all three platforms
 - **Organized output** — `downloads/<platform>/<author>/<post_id>/…`
 - **Parallel + resume-safe + deduplicated** — asyncio downloads, skip
   existing files, byte-identical images (md5) collapsed
@@ -79,8 +87,9 @@ Meta's `.png` paths frequently serve JPEG data.
 
 ## Web app
 
-Under `web/`: React + Tailwind, neumorphic light/dark theme, built to pure
-static files.
+Under `web/`: React + TypeScript (Vite) + Tailwind, neumorphic light/dark
+theme, built to pure static files with SEO/Open Graph metadata and an
+`og-image.png` banner.
 
 ```bash
 cd web && npm install && npm run dev     # develop against a local API
@@ -118,8 +127,8 @@ exposes is available over HTTP (all requests are same-origin JSON):
 |----------|--------|---------|
 | `/api/health` | GET | liveness + version probe (the UI uses this to auto-connect) |
 | `/api/parse` | POST | parse URLs, return image URIs + metadata as JSON |
-| `/api/image?url=&platform=` | GET | relay raw bytes from Meta CDN hosts (host-allowlisted) |
-| `/api/zip` | POST | fetch every image of every URL and stream one ZIP |
+| `/api/image?url=&platform=&name=` | GET | relay raw bytes from Meta CDN hosts (host-allowlisted); `name` controls the downloaded filename (`<id>_<index>`) |
+| `/api/zip` | POST | fetch every image of every URL and stream one ZIP, named via `Content-Disposition` |
 | `/` | GET | the built web UI (`web/dist`, if present) |
 
 ```bash
@@ -138,8 +147,11 @@ curl -X POST http://127.0.0.1:8765/api/zip \
 `avatarUrl`, `likes`, `comments`, `shares`, `warning` and `images[]`
 (`id`, `index`, `width`, `height`, `uri`). `source` may force
 `"facebook" | "threads" | "instagram"`; `null` auto-detects from the URL.
-The ZIP uses the CLI's folder layout (`<platform>/<author>/<post_id>/…`)
-and includes a `_metadata.json` per post.
+The ZIP uses the CLI's folder layout (`<platform>/<author>/<post_id>/…`),
+names images `<idImage>_<index>.<ext>` consistently across platforms and
+includes a `_metadata.json` per post. The archive filename follows the same
+convention as the UI buttons: single post → `<author>_<post_id>_<count>.zip`,
+batch → `maages_batch_<N>posts_<M>images.zip`.
 
 The API binds to `127.0.0.1` by default and only proxies image URLs on
 Meta's own CDN hosts, so it cannot be turned into an open proxy. If you
@@ -184,16 +196,17 @@ tests/                        offline unit + fixture tests
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest tests -q
-node web/scripts/validate.mjs reports/fixtures   # JS parser parity check
+node --experimental-strip-types web/scripts/validate.mjs reports/fixtures  # JS/TS parser parity check
 node web/scripts/e2e.mjs                         # real-browser UI test
 ```
 
-The e2e script (Playwright) drives the served UI in Chromium at desktop and
-mobile viewports: pastes a mixed batch (Threads + Instagram + Facebook + one
-deliberately invalid URL), asserts the invalid one is rejected inline,
-screenshots light/dark results into `reports/shots/` and downloads the
-batch ZIP to verify the whole pipeline end-to-end. Run it after
-`python main.py --server`.
+The e2e script (Playwright) drives the served UI in Chromium at three
+viewports — desktop 1280x900, mobile 390x844 and Samsung Galaxy A55
+360x800: pastes a mixed batch (Threads + Instagram + Facebook + a
+hyphen/underscore share id + one deliberately invalid URL), asserts the
+invalid one is rejected inline, screenshots light/dark results into
+`reports/shots/`, and downloads the batch and per-post ZIPs asserting both
+naming scheme and non-trivial size. Run it after `python main.py --server`.
 
 ### Accepted URL shapes
 
@@ -203,8 +216,8 @@ batch ZIP to verify the whole pipeline end-to-end. Run it after
 | Threads  | `threads.com/share/<id>`, `threads.com/@user/post/<code>` | `threads.com/adbadbasdsa` |
 | Instagram| `instagram.com/p/<code>/`, `instagram.com/reel(s)/<code>/` | profile pages |
 
-Validation lives in `src/meta_images/core/validation.py` and its JS mirror
-`web/src/lib/validate.js` — keep both in sync.
+Validation lives in `src/meta_images/core/validation.py` and its TS mirror
+`web/src/lib/validate.ts` — keep both in sync.
 
 ## Versioning
 

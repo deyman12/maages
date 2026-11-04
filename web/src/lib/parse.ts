@@ -1,19 +1,14 @@
-// Platform detection + pure HTML/JSON extraction. Mirrors the CLI's
-// src/fbimages/extract.py. All parse*() functions are pure (text -> data),
-// so they can be unit-tested offline against saved fixtures.
+// Platform detection + pure HTML/JSON extraction — mirrors the Python core
+// in src/meta_images/core/. All parse*() functions are pure (text -> data),
+// so they run offline against saved fixtures (scripts/validate.mjs).
 
-export function detectPlatform(url) {
-  if (/threads\.com/i.test(url)) return "threads";
-  if (/instagram\.com/i.test(url)) return "instagram";
-  if (/facebook\.com|fb\.me/i.test(url)) return "facebook";
-  return null;
-}
+import type { ImageRef, Platform } from "./types";
 
-export function deescape(text) {
+export function deescape(text: string): string {
   return text.replaceAll("\\/", "/").replaceAll('\\"', '"');
 }
 
-function metaContent(html, property) {
+function metaContent(html: string, property: string): string | null {
   const m = html.match(new RegExp(
     `<meta[^>]+property="${property}"[^>]+content="([^"]*)"`, "i"));
   if (!m) return null;
@@ -23,22 +18,17 @@ function metaContent(html, property) {
     .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)));
 }
 
-function num(text, re) {
+function num(text: string, re: RegExp): number | null {
   const m = text.match(re);
   return m ? Number(m[1]) : null;
 }
 
-function imageId(uri, index) {
-  return (uri.match(/\/v\/([^/?]+)/)?.[1] || `image${index}`).replace(/[^\w.-]+/g, "_");
-}
-
 // Balanced-bracket JSON array extraction starting at/after `key`.
-export function extractJsonArray(text, key, fromIndex = 0) {
+export function extractJsonArray(text: string, key: string, fromIndex = 0): any[] | null {
   const idx = text.indexOf(key, fromIndex);
   if (idx < 0) return null;
-  const start = text.indexOf("[", idx + key.length - 1) >= 0
-    ? (text[idx + key.length - 1] === "[" ? idx + key.length - 1 : text.indexOf("[", idx))
-    : -1;
+  const start = text[idx + key.length - 1] === "["
+    ? idx + key.length - 1 : text.indexOf("[", idx);
   if (start < 0) return null;
   let depth = 0, i = start, inStr = false, esc = false;
   for (; i < text.length; i++) {
@@ -54,8 +44,8 @@ export function extractJsonArray(text, key, fromIndex = 0) {
   try { return JSON.parse(text.slice(start, i + 1)); } catch { return null; }
 }
 
-function pickBest(candidates) {
-  let best = null;
+function pickBest(candidates: any[]): { width: number; height: number; url: string } | null {
+  let best: any = null;
   for (const c of candidates || []) {
     if (!c.url || !c.width) continue;
     if (!best || c.width * c.height > best.width * best.height) best = c;
@@ -66,10 +56,14 @@ function pickBest(candidates) {
 // ---------- Facebook ----------
 
 const FB_IMAGE_RE = /"(?:viewer_)?image":\{"height":(\d+),"width":(\d+),"uri":"(https:\/\/scontent[^"]+)"\},"id":"(\d+)"/g;
+// og:description is truncated by Facebook itself; the full story text is
+// embedded at story.message.text.
+const FB_STORY_TEXT_RE = /"story":\{"message":\{"text":"((?:[^"\\]|\\.)*)"/;
 
-export function parseFacebookImages(pageText) {
+export function parseFacebookImages(pageText: string): ImageRef[] {
   const text = deescape(pageText);
-  const images = [], seen = new Set();
+  const images: ImageRef[] = [];
+  const seen = new Set<string>();
   for (const m of text.matchAll(FB_IMAGE_RE)) {
     if (seen.has(m[4])) continue;
     seen.add(m[4]);
@@ -79,35 +73,45 @@ export function parseFacebookImages(pageText) {
   return images;
 }
 
-export function parseFacebookMeta(postUrl, pageText) {
+export function parseFacebookMeta(postUrl: string, pageText: string) {
   const text = deescape(pageText);
   const storyFbid = text.match(/"story_fbid":\[?"(\d{12,20})/)?.[1] || null;
   const slug = postUrl.match(/facebook\.com\/([A-Za-z0-9._-]{3,})\/posts/)?.[1]
     || text.match(/"comet_permalink_url":"https:\/\/web\.facebook\.com\/([^/"]+)\/posts/)?.[1];
   const title = metaContent(pageText, "og:title") || "";
+  let caption = metaContent(pageText, "og:description");
+  const full = text.match(FB_STORY_TEXT_RE);
+  if (full) {
+    try {
+      const parsed = JSON.parse(`"${full[1]}"`);
+      if (parsed) caption = parsed;
+    } catch { /* keep og fallback */ }
+  }
   return {
-    platform: "facebook",
+    platform: "facebook" as Platform,
     storyFbid,
     author: slug || title.replace(/ on Facebook.*$/, "").replace(/'s post.*$/, "") || "unknown",
-    caption: metaContent(pageText, "og:description"),
+    caption,
     avatarUrl: text.match(/"actor_photo"[\s\S]{0,400}?"uri":"(https:\/\/scontent[^"]+)"/)?.[1] || null,
     // Anonymous Facebook pages do not expose like/comment/share counters.
     likes: null, comments: null, shares: null,
   };
 }
 
-export function facebookSetUrl(storyFbid) {
+export function facebookSetUrl(storyFbid: string): string {
   return `https://www.facebook.com/media/set/?set=pcb.${storyFbid}`;
 }
 
 // ---------- Threads ----------
 
-export function parseThreadsPost(pageText) {
+export function parseThreadsPost(pageText: string) {
   const text = deescape(pageText);
   const code = metaContent(pageText, "og:url")?.match(/\/post\/([A-Za-z0-9]+)/)?.[1]
     || text.match(/"thread_id":"gid:\/\/ig:([A-Za-z0-9]+)/)?.[1];
-  const out = { platform: "threads", author: "unknown", postId: code || "unknown",
-    caption: null, likes: null, quotes: null, avatarUrl: null, images: [] };
+  const out = { platform: "threads" as Platform, author: "unknown",
+    postId: code || "unknown", caption: null as string | null,
+    likes: null as number | null, quotes: null as number | null,
+    avatarUrl: null as string | null, images: [] as ImageRef[] };
 
   const anchor = code ? text.indexOf(`"code":"${code}"`) : -1;
   if (anchor < 0) return out;
@@ -117,41 +121,42 @@ export function parseThreadsPost(pageText) {
   out.author = win.match(/"username":"([^"]+)"/)?.[1] || out.author;
   out.likes = num(win, /"like_count":(\d+)/);
   out.quotes = num(win, /"quote_count":(\d+)/);
-  out.avatarUrl = win.match(/"profile_image_url":"([^"]+)"/)?.[1] || null;
-  const cap = win.match(/"caption":\{"text":"((?:[^"\\]|\\.)*)"/)?.[1];
+  out.avatarUrl = win.match(/"profile_pic_url":"([^"]+)"/)?.[1] || null;
+  const cap = win.match(/"caption":\{"text":"((?:[^"\\]|\\.)*)"/);
   if (cap) {
-    try { out.caption = JSON.parse(`"${cap}"`); } catch { out.caption = cap; }
+    try { out.caption = JSON.parse(`"${cap[1]}"`); } catch { out.caption = cap[1]; }
   }
 
   const carousel = extractJsonArray(win, '"carousel_media":[');
-  if (carousel) {
-    out.images = carousel.map((item, i) => {
-      const best = pickBest(item.image_versions2?.candidates);
-      return best ? { id: imageId(best.url, i + 1), index: i + 1,
-        width: best.width, height: best.height, uri: best.url } : null;
-    }).filter(Boolean);
-  } else {
+  const items: any[] = carousel || [];
+  if (!carousel) {
     const ivIdx = win.indexOf('"image_versions2"');
     if (ivIdx >= 0) {
       const cands = extractJsonArray(win, '"candidates":[', ivIdx);
-      const best = pickBest(cands);
-      if (best) out.images = [{ id: imageId(best.url, 1), index: 1,
-        width: best.width, height: best.height, uri: best.url }];
+      if (cands) items.push({ candidates: cands });
     }
   }
+  out.images = items.map((item, i) => {
+    const cands = item.image_versions2?.candidates || item.candidates;
+    const best = pickBest(cands);
+    if (!best) return null;
+    const id = String(item.pk || item.code ||
+      best.url.match(/\/v\/([^/?]+)/)?.[1]?.replace(/[^\w.-]+/g, "_") ||
+      `image${i + 1}`);
+    return { id, index: i + 1, width: best.width, height: best.height, uri: best.url };
+  }).filter(Boolean) as ImageRef[];
   return out;
 }
 
 // ---------- Instagram ----------
 // Non-age-restricted /p/<code>/ pages embed the full media object in a
-// <script type="application/json"> block. Carousel candidates carry only a
-// url; the first one is the original-resolution rendition. Raw text is used
-// here — deescaping would corrupt the JSON blocks.
+// <script type="application/json"> block. Raw text is used here —
+// deescaping would corrupt the JSON blocks.
 
 const IG_SCRIPT_RE = /<script[^>]+type="application\/json"[^>]*>([\s\S]*?)<\/script>/g;
 
-function findInstagramMedia(obj) {
-  const stack = [obj];
+function findInstagramMedia(obj: any): any {
+  const stack: any[] = [obj];
   while (stack.length) {
     const node = stack.pop();
     if (Array.isArray(node)) { stack.push(...node); continue; }
@@ -166,13 +171,15 @@ function findInstagramMedia(obj) {
   return null;
 }
 
-export function parseInstagramPost(pageText, postUrl = "") {
+export function parseInstagramPost(pageText: string, postUrl = "") {
   const code = postUrl.match(/instagram\.com\/(?:p|reel|reels)\/([A-Za-z0-9_-]+)/)?.[1] || "unknown";
-  const out = { platform: "instagram", author: "unknown", postId: code,
-    caption: null, likes: null, comments: null, shares: null,
-    avatarUrl: null, images: [], warning: null };
+  const out = { platform: "instagram" as Platform, author: "unknown", postId: code,
+    caption: null as string | null, likes: null as number | null,
+    comments: null as number | null, shares: null as number | null,
+    avatarUrl: null as string | null, images: [] as ImageRef[],
+    warning: null as string | null };
 
-  let media = null;
+  let media: any = null;
   for (const m of pageText.matchAll(IG_SCRIPT_RE)) {
     if (!m[1].includes("image_versions2")) continue;
     try { media = findInstagramMedia(JSON.parse(m[1])); } catch { continue; }
@@ -187,12 +194,14 @@ export function parseInstagramPost(pageText, postUrl = "") {
     out.likes = media.like_count ?? null;
     out.comments = media.comment_count ?? null;
     out.avatarUrl = user.profile_pic_url || media.profile_picture_url || null;
-    const items = media.carousel_media || [media];
+    const items: any[] = media.carousel_media || [media];
     out.images = items.map((item, i) => {
       const url = item.image_versions2?.candidates?.[0]?.url;
-      return url ? { id: item.code || media.code || `image${i + 1}`, index: i + 1,
-        width: item.original_width || 0, height: item.original_height || 0, uri: url } : null;
-    }).filter(Boolean);
+      if (!url) return null;
+      const id = String(item.pk || item.code || media.code || `image${i + 1}`);
+      return { id, index: i + 1, width: item.original_width || 0,
+        height: item.original_height || 0, uri: url };
+    }).filter(Boolean) as ImageRef[];
   }
   if (!out.images.length) {
     const og = metaContent(pageText, "og:image");

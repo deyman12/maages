@@ -1,11 +1,11 @@
 // Offline parser validation against saved HTML fixtures.
-// Usage: node web/scripts/validate.mjs <fixture-dir>
+// Usage: node --experimental-strip-types web/scripts/validate.mjs <fixture-dir>
 // Expected files in <fixture-dir>: fb_post.html, fb_set.html, threads.html, ig_post.html
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import {
   parseFacebookImages, parseFacebookMeta, parseThreadsPost, parseInstagramPost,
-} from "../src/lib/parse.js";
+} from "../src/lib/parse.ts";
 
 const dir = process.argv[2];
 if (!dir || !existsSync(dir)) {

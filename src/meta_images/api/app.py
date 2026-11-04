@@ -1,4 +1,4 @@
-"""FastAPI backend for the meta-images web UI.
+"""FastAPI backend for the Maages web UI.
 
 Same-origin API + static SPA hosting: running `python main.py --server`
 eliminates CORS entirely, and the GitHub Pages build can talk to this
@@ -9,6 +9,7 @@ import asyncio
 import io
 import json
 import logging
+import re
 import zipfile
 from pathlib import Path
 
@@ -65,6 +66,7 @@ def _parse_all(urls, source):
 def _build_zip(urls, source):
     buf = io.BytesIO()
     errors = []
+    done = []  # (author, post_id, image_count)
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
         for url in urls:
             try:
@@ -78,15 +80,29 @@ def _build_zip(urls, source):
                             if k != "images"}
                 zf.writestr(post.slug + "/_metadata.json",
                             json.dumps(manifest, indent=2, ensure_ascii=False))
+                done.append((post.author, post.post_id, len(items)))
             except Exception as exc:
                 LOG.warning("Zip failed for %s: %s", url, exc)
                 errors.append("{}: {}".format(url, exc))
     buf.seek(0)
-    return buf, errors
+    return buf, errors, done
+
+
+def zip_filename(done) -> str:
+    def ascii_name(text):
+        return re.sub(r"[^\w.-]+", "_", text).strip("._") or "post"
+
+    if len(done) == 1:
+        author, post_id, count = done[0]
+        return "{}_{}_{}.zip".format(ascii_name(author), ascii_name(post_id),
+                                     count)
+    posts = len(done)
+    images = sum(c for _, _, c in done)
+    return "maages_batch_{}posts_{}images.zip".format(posts, images)
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="meta-images", version=__version__)
+    app = FastAPI(title="Maages", version=__version__)
     # The static GitHub Pages build may call a locally-running server.
     app.add_middleware(
         CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
@@ -94,20 +110,22 @@ def create_app() -> FastAPI:
 
     @app.get("/api/health")
     async def health():
-        return {"ok": True, "name": "meta-images", "version": __version__}
+        return {"ok": True, "name": "maages", "version": __version__}
 
     @app.get("/api/image")
-    async def image(url: str, platform: str = "facebook"):
+    async def image(url: str, platform: str = "facebook",
+                    name: str | None = None):
         referer = {"facebook": "https://www.facebook.com/",
                    "threads": "https://www.threads.com/",
                    "instagram": "https://www.instagram.com/"}.get(platform)
         content, ctype = await asyncio.to_thread(_fetch_bytes, url, referer)
-        return Response(content, media_type=ctype, headers={
-            "Content-Disposition": 'attachment; filename="image."{}'.format(
-                {  # keep it simple; browser also saves from URL
-                    "image/jpeg": "jpg", "image/png": "png",
-                    "image/webp": "webp", "image/gif": "gif"
-                }.get(ctype.split(";")[0].strip(), "jpg"))})
+        ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+               "image/gif": "gif"}.get(ctype.split(";")[0].strip(), "jpg")
+        base = re.sub(r"[^\w.-]+", "_", (name or "image")).strip("._") or "image"
+        base = re.sub(r"\.(jpe?g|png|webp|gif)$", "", base, flags=re.I)
+        headers = {"Content-Disposition":
+                   'attachment; filename="{}.{}"'.format(base, ext)}
+        return Response(content, media_type=ctype, headers=headers)
 
     @app.post("/api/parse")
     async def parse(req: UrlsRequest):
@@ -117,11 +135,13 @@ def create_app() -> FastAPI:
 
     @app.post("/api/zip")
     async def zip_all(req: UrlsRequest):
-        buf, errors = await asyncio.to_thread(_build_zip, req.urls, req.source)
+        buf, errors, done = await asyncio.to_thread(_build_zip, req.urls,
+                                                    req.source)
         # 22 bytes = an empty zip central directory
-        if buf.getbuffer().nbytes <= 22:
+        if not done or buf.getbuffer().nbytes <= 22:
             raise HTTPException(422, "; ".join(errors) or "No images found")
-        headers = {"Content-Disposition": 'attachment; filename="meta-images.zip"'}
+        headers = {"Content-Disposition":
+                   'attachment; filename="{}"'.format(zip_filename(done))}
         if errors:
             headers["X-Zip-Errors"] = str(len(errors))
         return StreamingResponse(buf, media_type="application/zip",
@@ -133,7 +153,7 @@ def create_app() -> FastAPI:
     else:
         @app.get("/")
         async def index():
-            return {"name": "meta-images", "version": __version__,
+            return {"name": "maages", "version": __version__,
                     "hint": "Web UI not built. Run: npm --prefix web run build"}
 
     return app

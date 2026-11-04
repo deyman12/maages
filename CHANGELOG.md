@@ -2,6 +2,52 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-11-04
+### Added
+- **Rebrand to Maages** — card wordmark in Space Grotesk, page title, SEO
+  metadata and API strings; `meta-images` remains as the pip package name.
+- **URL History** — every fetched/packed URL is stored in localStorage with
+  date & time; scrollable modal with total count, one-click copy, clear and
+  CSV export (`maages_download_history_<timestamp>.csv`).
+- **SEO / Open Graph** — description, keywords, `og:*` tags, Twitter
+  `summary_large_image` card and a generated `og-image.png` (1200x630).
+- Web UI migrated from JSX/CommonJS to **TypeScript/TSX** (`tsconfig.json`,
+  typed engine/parsers, `vite.config.ts`); `npx tsc --noEmit` is part of the
+  build checks.
+- E2E now covers the Samsung Galaxy A55 viewport (360x800) and asserts ZIP
+  naming and non-trivial sizes for both batch and per-post archives.
+
+### Changed
+- Connection status, settings and theme toggle moved into the main card's
+  top-right corner; the page header is gone. Status is now a small colored
+  dot (green connected / amber relay / red offline / gray probing).
+- Mobile: source buttons (Auto/Facebook/Threads/Instagram) are icon-only in
+  one row (Auto uses a zap icon); Fetch/ZIP buttons compacted.
+- Full captions are shown by default (no click-to-expand).
+- ZIP filenames: single post → `<author>_<post_id>_<count>.zip`, batch →
+  `maages_batch_<N>posts_<M>images.zip`; images inside every archive are
+  `<idImage>_<index>.<ext>` on all platforms.
+- Footer: `Maages · v0.5.0 · © <year> made by motebaya` with GitHub icon;
+  "MIT licensed" text removed.
+- URL textarea scrollbar hidden; small clear (✕) button added.
+
+### Fixed
+- **ZIP produced a 0 KB `meta-images.zip`**: `api/app.py` used `re.sub`
+  without `import re`, so `/api/zip` and `/api/image` crashed with
+  `NameError` after packaging. Verified fixed: 11.4 MB batch and 4.2 MB
+  per-post downloads in e2e.
+- Threads share URLs containing `-`/`_` (e.g. `share/HG-Q_AiVM`) were
+  wrongly rejected; charset extended in both validators.
+- Threads images downloaded as `image._jpg` — `/api/image` now takes a
+  `name` param and appends the real extension from `Content-Type`.
+- Threads image ids were CDN path junk (`t51.82787-15…`); now the numeric
+  `pk` (or `code`) from the payload, matching CLI output.
+- Threads avatars missing: the payload key is `profile_pic_url`, not
+  `profile_image_url`.
+- Facebook captions truncated with `…`: `og:description` is cut
+  server-side by Facebook; the full text is now read from
+  `story.message.text` (both Python and TS parsers).
+
 ## [0.4.0] - 2026-11-04
 ### Added
 - URL shape validation (`core/validation.py` + JS mirror): invalid post

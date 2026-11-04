@@ -1,8 +1,9 @@
 // Real-browser e2e: opens the served UI, fetches a Threads + Instagram +
-// Facebook batch, and captures desktop/mobile and light/dark screenshots.
+// Facebook batch, and captures desktop/mobile screenshots. Asserts ZIP
+// downloads are non-empty and correctly named.
 // Usage: node web/scripts/e2e.mjs [baseUrl]   (needs `python main.py --server`)
 import { chromium } from "playwright";
-import { mkdirSync } from "fs";
+import { mkdirSync, statSync, rmSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -14,8 +15,15 @@ const URLS = [
   "https://www.threads.com/share/IacmJJkA6",
   "https://www.instagram.com/p/DfLvOH7FD12/",
   "https://web.facebook.com/share/p/1J4E7insiY/",
+  "https://www.threads.com/share/HG-Q_AiVM", // hyphen+underscore share id must validate
   "https://www.threads.com/adbadbasdsa", // must be rejected client-side
 ].join("\n");
+
+const failures = [];
+function check(name, cond, detail = "") {
+  console.log((cond ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : ""));
+  if (!cond) failures.push(name);
+}
 
 const shots = [];
 async function snap(page, name) {
@@ -30,20 +38,29 @@ try {
   for (const [label, viewport] of [
     ["desktop", { width: 1280, height: 900 }],
     ["mobile", { width: 390, height: 844 }],
+    ["a55", { width: 360, height: 800 }], // Samsung Galaxy A55
   ]) {
     const ctx = await browser.newContext({
-      viewport, deviceScaleFactor: label === "mobile" ? 2 : 1,
-      isMobile: label === "mobile",
+      viewport, deviceScaleFactor: label === "desktop" ? 1 : 2,
+      acceptDownloads: true,
     });
     const page = await ctx.newPage();
     await page.goto(BASE, { waitUntil: "networkidle" });
     await snap(page, `${label}-home`);
 
+    // controls live in the card, header is gone
+    check(`${label}: Maages branding in card`, await page.locator("h1", { hasText: "Maages" }).count() === 1);
+    check(`${label}: status dot present`, await page.locator('[role="status"]').count() === 1);
+
     await page.locator("textarea").fill(URLS);
     await page.waitForTimeout(300);
     await snap(page, `${label}-validity`);
-    await page.getByRole("button", { name: /Fetch/i }).click();
-    // wait for the last post card to render its images (live network)
+    const validity = await page.locator("body").innerText();
+    check(`${label}: junk URL rejected`, validity.includes("adbadbasdsa"));
+    check(`${label}: hyphen share URL accepted`, !validity.includes("Invalid threads post URL (expected") ||
+      !validity.includes("HG-Q_AiVM — Invalid"));
+
+    await page.getByRole("button", { name: /^Fetch$/i }).click();
     await page.waitForSelector("img[alt='image 1']", { timeout: 60000 });
     // force lazy tiles to load by scrolling, then wait for completion
     await page.evaluate(async () => {
@@ -59,13 +76,43 @@ try {
     await snap(page, `${label}-results`);
 
     if (label === "desktop") {
-      const [download] = await Promise.all([
+      // batch ZIP: must be non-trivial and named maages_batch_Nposts_Mimages.zip
+      const [batch] = await Promise.all([
         page.waitForEvent("download", { timeout: 180000 }),
         page.getByRole("button", { name: /ZIP \(/ }).click(),
       ]);
       const file = join(OUT, "batch.zip");
-      await download.saveAs(file);
-      console.log("zip saved:", download.suggestedFilename());
+      rmSync(file, { force: true });
+      await batch.saveAs(file);
+      const size = statSync(file).size;
+      check("batch zip named", /^maages_batch_\d+posts_\d+images\.zip$/.test(batch.suggestedFilename()), batch.suggestedFilename());
+      check("batch zip > 100KB", size > 100_000, size + " bytes");
+
+      // per-post ZIP: <author>_<postid>_<count>.zip
+      const [one] = await Promise.all([
+        page.waitForEvent("download", { timeout: 180000 }),
+        page.getByRole("button", { name: "ZIP this post" }).first().click(),
+      ]);
+      const oneFile = join(OUT, "post.zip");
+      rmSync(oneFile, { force: true });
+      await one.saveAs(oneFile);
+      const oneSize = statSync(oneFile).size;
+      check("post zip named author_postid_count", /^[A-Za-z0-9._-]+_[A-Za-z0-9]+_\d+\.zip$/.test(one.suggestedFilename()), one.suggestedFilename());
+      check("post zip > 50KB", oneSize > 50_000, oneSize + " bytes");
+
+      // history modal (records written by fetch + zip)
+      await page.getByRole("button", { name: /Open URL history/i }).click();
+      await page.waitForSelector("text=URL history");
+      await snap(page, "desktop-history");
+      check("history lists URLs", (await page.locator("li").count()) >= 4);
+      await page.getByRole("button", { name: /Close history/i }).click();
+    }
+
+    // single-image download filename: <id>_<index>.<ext>
+    const dl = page.locator('a[download]').first();
+    if (await dl.count()) {
+      const href = await dl.getAttribute("href");
+      check("image href carries name param", /name=[^&]+/.test(href || ""), href || "");
     }
 
     await page.getByRole("button", { name: /Toggle theme/i }).click();
@@ -78,4 +125,10 @@ try {
 } finally {
   await browser.close();
   console.log("saved:", shots.length, "screenshots in", OUT);
+  if (failures.length) {
+    console.error("CHECKS FAILED:", failures.join(", "));
+    process.exitCode = 1;
+  } else {
+    console.log("all checks passed");
+  }
 }

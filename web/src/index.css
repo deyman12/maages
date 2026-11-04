@@ -52,3 +52,12 @@ body { font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif; }
 .text-accent { color: var(--accent); }
 
 .thumb { box-shadow: var(--shadow-out-sm); border-radius: 0.8rem; }
+
+.font-brand {
+  font-family: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  letter-spacing: -0.015em;
+}
+
+/* Hide scrollbars while keeping the element scrollable (textarea, modals). */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { width: 0; height: 0; display: none; }
