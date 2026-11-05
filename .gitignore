@@ -16,6 +16,7 @@ urls.txt
 # web app
 web/node_modules/
 web/dist/
+*.tsbuildinfo
 
 # internal development artifacts
 reports/

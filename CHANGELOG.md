@@ -2,6 +2,20 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-11-05
+### Added
+- **Four result display styles** — single-image **Carousel** (default,
+  framed viewport with arrows, counter chip and dots), **Compact** list,
+  vertical **List** playlist with per-image metadata, and the classic
+  thumbnail **Grid** (unchanged design). A switcher button next to
+  History cycles the styles; the choice persists across reloads
+  (`mi.viewStyle`), switching never re-fetches or resets results.
+- **Image lightbox** — full-size viewer with prev/next buttons, keyboard
+  navigation (←/→/Esc) and a per-image download action, available from
+  the Carousel, List and Compact layouts.
+- e2e asserts the switcher cycle, zero extra `/api/parse` requests while
+  switching, lightbox behavior and persistence after reload.
+
 ## [0.6.0] - 2026-11-05
 ### Added
 - **Fetch progress section** (Concept B) inside the main card: overall

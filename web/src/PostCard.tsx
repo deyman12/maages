@@ -1,9 +1,12 @@
+import { useState } from "react";
 import {
   FiHeart, FiMessageCircle, FiShare2, FiDownload, FiPackage, FiAlertCircle,
 } from "react-icons/fi";
 import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
 import type { IconType } from "react-icons";
-import type { Engine, Post } from "./lib/types";
+import type { Engine, Post, ViewStyle } from "./lib/types";
+import { CarouselView, ListView, CompactView } from "./ResultViews";
+import Lightbox from "./Lightbox";
 
 const PLATFORM_ICON: Record<string, IconType> = {
   facebook: SiFacebook, threads: SiThreads, instagram: SiInstagram,
@@ -21,9 +24,11 @@ interface Props {
   engine: Engine;
   onZipOne: (urls: string[]) => void;
   busy: boolean;
+  view: ViewStyle;
 }
 
-export default function PostCard({ post, engine, onZipOne, busy }: Props) {
+export default function PostCard({ post, engine, onZipOne, busy, view }: Props) {
+  const [lb, setLb] = useState<number | null>(null);
   const Icon = PLATFORM_ICON[post.platform] || FiAlertCircle;
 
   if (post.error) {
@@ -91,28 +96,40 @@ export default function PostCard({ post, engine, onZipOne, busy }: Props) {
       )}
 
       {post.images.length > 0 && (
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-          {post.images.map((img) => {
-            const href = engine.downloadHref(post, img);
-            return (
-              <div key={img.index} className="relative group">
-                <img src={img.uri} alt={`image ${img.index}`} loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="thumb w-full aspect-[3/4] object-cover" />
-                <span className="absolute top-1 left-1 text-[10px] px-1.5 py-0.5 rounded-md bg-black/45 text-white pointer-events-none">
-                  {img.index}
-                </span>
-                {href && (
-                  <a href={href} download target="_blank" rel="noreferrer"
-                    className="absolute bottom-1 right-1 w-7 h-7 rounded-lg neu-btn grid place-items-center opacity-0 group-hover:opacity-100 transition"
-                    aria-label={`Download image ${img.index}`}>
-                    <FiDownload className="w-3.5 h-3.5" />
-                  </a>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        view === "grid" ? (
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            {post.images.map((img) => {
+              const href = engine.downloadHref(post, img);
+              return (
+                <div key={img.index} className="relative group">
+                  <img src={img.uri} alt={`image ${img.index}`} loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="thumb w-full aspect-[3/4] object-cover" />
+                  <span className="absolute top-1 left-1 text-[10px] px-1.5 py-0.5 rounded-md bg-black/45 text-white pointer-events-none">
+                    {img.index}
+                  </span>
+                  {href && (
+                    <a href={href} download target="_blank" rel="noreferrer"
+                      className="absolute bottom-1 right-1 w-7 h-7 rounded-lg neu-btn grid place-items-center opacity-0 group-hover:opacity-100 transition"
+                      aria-label={`Download image ${img.index}`}>
+                      <FiDownload className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : view === "carousel" ? (
+          <CarouselView post={post} engine={engine} onOpen={setLb} />
+        ) : view === "list" ? (
+          <ListView post={post} engine={engine} onOpen={setLb} />
+        ) : (
+          <CompactView post={post} engine={engine} onOpen={setLb} />
+        )
+      )}
+
+      {lb !== null && (
+        <Lightbox post={post} engine={engine} index={lb} onClose={() => setLb(null)} />
       )}
     </div>
   );

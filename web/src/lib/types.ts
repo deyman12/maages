@@ -8,6 +8,15 @@ export interface ImageRef {
 
 export type Platform = "facebook" | "threads" | "instagram";
 
+export type ViewStyle = "carousel" | "compact" | "list" | "grid";
+
+export const VIEW_ORDER: ViewStyle[] = ["carousel", "compact", "list", "grid"];
+
+export function loadViewStyle(): ViewStyle {
+  const v = localStorage.getItem("mi.viewStyle");
+  return VIEW_ORDER.includes(v as ViewStyle) ? (v as ViewStyle) : "carousel";
+}
+
 export interface Post {
   platform: Platform | "unknown";
   author: string;

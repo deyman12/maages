@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FiSun, FiMoon, FiDownloadCloud, FiPackage, FiSettings, FiX, FiRefreshCw,
-  FiAlertCircle, FiServer, FiZap, FiClock, FiGithub,
+  FiAlertCircle, FiServer, FiZap, FiClock, FiGithub, FiList, FiGrid,
 } from "react-icons/fi";
-import { FaCopyright } from "react-icons/fa";
+import { FaCopyright, FaImages, FaListAlt } from "react-icons/fa";
 import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
 import type { IconType } from "react-icons";
 import { createEngine, findServer, probeServer, connectServer, getRelay, setRelay } from "./lib/engine";
 import { classifyUrl } from "./lib/validate";
 import { saveBlob } from "./lib/zip";
 import { addHistory, listHistory } from "./lib/history";
-import type { PlatProgress, Platform, Post, ProgressState } from "./lib/types";
+import type { PlatProgress, Platform, Post, ProgressState, ViewStyle } from "./lib/types";
+import { VIEW_ORDER, loadViewStyle } from "./lib/types";
 import PostCard from "./PostCard";
 import HistoryModal from "./HistoryModal";
 import ProgressSection from "./ProgressSection";
@@ -21,6 +22,13 @@ const SOURCES: { key: Platform | null; label: string; icon: IconType }[] = [
   { key: "threads", label: "Threads", icon: SiThreads },
   { key: "instagram", label: "Instagram", icon: SiInstagram },
 ];
+
+const VIEW_META: Record<ViewStyle, { label: string; icon: IconType }> = {
+  carousel: { label: "Carousel", icon: FaImages },
+  compact: { label: "Compact", icon: FaListAlt },
+  list: { label: "List", icon: FiList },
+  grid: { label: "Grid", icon: FiGrid },
+};
 
 function useTheme(): [boolean, (d: boolean) => void] {
   const [dark, setDark] = useState(() =>
@@ -38,6 +46,10 @@ export default function App() {
   const [source, setSource] = useState<Platform | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [prog, setProg] = useState<ProgressState | null>(null);
+  const [view, setView] = useState<ViewStyle>(loadViewStyle);
+  useEffect(() => { localStorage.setItem("mi.viewStyle", view); }, [view]);
+  const cycleView = () =>
+    setView((v) => VIEW_ORDER[(VIEW_ORDER.indexOf(v) + 1) % VIEW_ORDER.length]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [serverBase, setServerBase] = useState<string | null | undefined>(undefined); // undefined = probing
@@ -78,6 +90,8 @@ export default function App() {
     : relay ? { dot: "bg-amber-500", label: "Relay mode" }
       : serverBase === undefined ? { dot: "bg-gray-400 animate-pulse", label: "Probing backend…" }
         : { dot: "bg-rose-500", label: "No backend connected" };
+
+  const viewMeta = VIEW_META[view];
 
   async function doFetch() {
     if (!validCount) { setError(validUrls.length ? "None of the pasted URLs are valid post links." : "Paste at least one post URL."); return; }
@@ -248,11 +262,20 @@ export default function App() {
                 </>
               )}
             </div>
-            <button className="flex items-center gap-1.5 text-[11px] text-muted hover:text-accent transition shrink-0 ml-auto"
-              onClick={() => setShowHistory(true)} aria-label="Open URL history">
-              <FiClock className="w-3.5 h-3.5" />
-              History{historyCount > 0 ? ` (${historyCount})` : ""}
-            </button>
+            {/* View switcher sits immediately left of History, inside the card. */}
+            <div className="flex items-center gap-3 shrink-0 ml-auto">
+              <button className="flex items-center gap-1.5 text-[11px] text-muted hover:text-accent transition"
+                onClick={cycleView} title="Switch result display style"
+                aria-label={`Result view: ${viewMeta.label}. Click to switch.`}>
+                <viewMeta.icon className="w-3.5 h-3.5" />
+                {viewMeta.label}
+              </button>
+              <button className="flex items-center gap-1.5 text-[11px] text-muted hover:text-accent transition"
+                onClick={() => setShowHistory(true)} aria-label="Open URL history">
+                <FiClock className="w-3.5 h-3.5" />
+                History{historyCount > 0 ? ` (${historyCount})` : ""}
+              </button>
+            </div>
           </div>
         </section>
 
@@ -285,7 +308,7 @@ export default function App() {
         {posts.length > 0 && (
           <section className="grid gap-5 md:grid-cols-2">
             {posts.map((p, i) => (
-              <PostCard key={p.sourceUrl + i} post={p} engine={engine} onZipOne={doZip} busy={!!busy} />
+              <PostCard key={p.sourceUrl + i} post={p} engine={engine} onZipOne={doZip} busy={!!busy} view={view} />
             ))}
           </section>
         )}
@@ -293,7 +316,7 @@ export default function App() {
 
       <footer className="px-4 py-6 text-center text-xs text-muted flex items-center justify-center gap-1.5 flex-wrap">
         <span className="font-brand font-semibold">Maages</span>
-        <span>v0.6.0</span>
+        <span>v0.7.0</span>
         <span>·</span>
         <FaCopyright className="w-3 h-3" />
         <span>{new Date().getFullYear()} made by</span>

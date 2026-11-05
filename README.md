@@ -26,6 +26,12 @@ anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
   per-platform progress with brand icons, image and throughput counters,
   and the post currently being processed; timers freeze in a clear
   completed state at 100%
+- **Result display styles** — four switchable layouts for the image
+  previews: single-image **Carousel** (default), **Compact** list,
+  vertical **List** playlist and the classic thumbnail **Grid**. One
+  button next to History cycles the styles; the choice is remembered
+  across reloads, switching never re-fetches or resets results, and
+  opening any preview shows a full-size lightbox with keyboard navigation
 - **URL history** — every fetched/packed URL is stored in your browser
   (localStorage) with date & time; scrollable modal with one-click copy,
   total count and CSV export (`maages_download_history_<timestamp>.csv`)

@@ -45,6 +45,8 @@ try {
       acceptDownloads: true,
     });
     const page = await ctx.newPage();
+    let parseReqs = 0;
+    page.on("request", (r) => { if (/\/api\/parse/.test(r.url())) parseReqs++; });
     await page.goto(BASE, { waitUntil: "networkidle" });
     await snap(page, `${label}-home`);
 
@@ -120,6 +122,38 @@ try {
       await snap(page, "desktop-history");
       check("history lists URLs", (await page.locator("li").count()) >= 4);
       await page.getByRole("button", { name: /Close history/i }).click();
+
+      // --- result view switcher: cycle Carousel → Compact → List → Grid ---
+      const switcher = page.getByRole("button", { name: /Result view: / });
+      const parseBefore = parseReqs;
+      const viewChecks = {
+        Carousel: async () => /\d+ \/ \d+/.test(await page.locator("body").innerText()),
+        Compact: async () => (await page.locator(".cursor-zoom-in").count()) >= 4,
+        List: async () => /Image 1 · /.test(await page.locator("body").innerText()),
+        Grid: async () => (await page.locator("img.thumb").count()) >= 4,
+      };
+      for (const want of ["Carousel", "Compact", "List", "Grid"]) {
+        const label = (await switcher.getAttribute("aria-label")) || "";
+        check(`view switcher shows ${want}`, label.includes(want), label);
+        check(`${want} view renders`, await viewChecks[want]());
+        await switcher.click();
+        await page.waitForTimeout(200);
+      }
+      check("view switch cycles back to Carousel",
+        ((await switcher.getAttribute("aria-label")) || "").includes("Carousel"));
+      check("view switching triggers no parse requests", parseReqs === parseBefore,
+        `${parseReqs - parseBefore} extra`);
+
+      // --- lightbox from carousel view (default after the cycle) ---
+      await page.locator("img[alt='image 1']").first().click();
+      await page.waitForSelector('[role="dialog"]');
+      let lb = await page.locator('[role="dialog"]').innerText();
+      check("lightbox opens", /image 1\/\d+/.test(lb), lb.slice(0, 60));
+      await page.keyboard.press("ArrowRight");
+      lb = await page.locator('[role="dialog"]').innerText();
+      check("lightbox arrow-key next", /image 2\/\d+/.test(lb));
+      await page.keyboard.press("Escape");
+      check("lightbox closes on Escape", await page.locator('[role="dialog"]').count() === 0);
     }
 
     // single-image download filename: <id>_<index>.<ext>
@@ -131,6 +165,18 @@ try {
 
     await page.getByRole("button", { name: /Toggle theme/i }).click();
     await snap(page, `${label}-dark`);
+
+    // selected view persists across reload (localStorage) — run last, reload clears results
+    if (label === "desktop") {
+      await page.getByRole("button", { name: /Toggle theme/i }).click(); // back to light
+      const sw = page.getByRole("button", { name: /Result view: / });
+      for (let k = 0; k < 3; k++) { await sw.click(); await page.waitForTimeout(120); } // → Grid
+      await page.reload({ waitUntil: "networkidle" });
+      const after = (await page.getByRole("button", { name: /Result view: / })
+        .getAttribute("aria-label")) || "";
+      check("view style persists across reload", after.includes("Grid"), after);
+    }
+
     await ctx.close();
   }
 } catch (err) {
