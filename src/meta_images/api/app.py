@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import __version__
+from ..core.models import REFERER_BY_PLATFORM
 from ..core.registry import parse_post
 from ..downloader import collect_zip_items
 
@@ -34,7 +35,7 @@ class UrlsRequest(BaseModel):
 
 
 CDN_HOSTS = ("fbcdn.net", "cdninstagram.com", "instagram.com",
-             "scontent")
+             "scontent", "pinimg.com")
 
 
 def _fetch_bytes(url: str, referer: str):
@@ -43,7 +44,7 @@ def _fetch_bytes(url: str, referer: str):
     import curl_cffi.requests as cr
     host = urlparse(url).netloc
     if not any(h in host for h in CDN_HOSTS):
-        raise HTTPException(400, "Only Meta CDN image hosts may be proxied")
+        raise HTTPException(400, "Only supported CDN image hosts may be proxied")
     resp = cr.get(url, impersonate="chrome", timeout=30,
                   headers={"Referer": referer})
     if resp.status_code != 200:
@@ -115,9 +116,8 @@ def create_app() -> FastAPI:
     @app.get("/api/image")
     async def image(url: str, platform: str = "facebook",
                     name: str | None = None):
-        referer = {"facebook": "https://www.facebook.com/",
-                   "threads": "https://www.threads.com/",
-                   "instagram": "https://www.instagram.com/"}.get(platform)
+        referer = REFERER_BY_PLATFORM.get(platform,
+                                          "https://www.facebook.com/")
         content, ctype = await asyncio.to_thread(_fetch_bytes, url, referer)
         ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
                "image/gif": "gif"}.get(ctype.split(";")[0].strip(), "jpg")

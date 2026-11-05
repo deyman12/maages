@@ -41,15 +41,16 @@ def collect_urls(args) -> list[str]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="meta-images",
-        description="Download all images from public Facebook, Threads and "
-                    "Instagram posts anonymously (no login, no cookies).")
+        description="Download all images from public Facebook, Threads, "
+                    "Instagram and Pinterest posts anonymously (no login, "
+                    "no cookies).")
     parser.add_argument("urls", nargs="*",
                         help="Post URLs (accepts short share links) or "
                              ".txt files with one URL per line")
     parser.add_argument("-f", "--file", action="append", metavar="PATH",
                         help="Text file with one URL per line (repeatable)")
     parser.add_argument("-s", "--source", choices=["facebook", "threads",
-                                                   "instagram"],
+                                                   "instagram", "pinterest"],
                         help="Force a platform instead of auto-detecting "
                              "from the URL")
     parser.add_argument("-w", "--workers", type=int, default=4,

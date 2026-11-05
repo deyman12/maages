@@ -4,7 +4,7 @@ import {
   FiAlertCircle, FiServer, FiZap, FiClock, FiGithub, FiList, FiGrid,
 } from "react-icons/fi";
 import { FaCopyright, FaImages, FaListAlt } from "react-icons/fa";
-import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
+import { SiFacebook, SiThreads, SiInstagram, SiPinterest } from "react-icons/si";
 import type { IconType } from "react-icons";
 import { createEngine, findServer, probeServer, connectServer, getRelay, setRelay } from "./lib/engine";
 import { classifyUrl } from "./lib/validate";
@@ -21,6 +21,7 @@ const SOURCES: { key: Platform | null; label: string; icon: IconType }[] = [
   { key: "facebook", label: "Facebook", icon: SiFacebook },
   { key: "threads", label: "Threads", icon: SiThreads },
   { key: "instagram", label: "Instagram", icon: SiInstagram },
+  { key: "pinterest", label: "Pinterest", icon: SiPinterest },
 ];
 
 const VIEW_META: Record<ViewStyle, { label: string; icon: IconType }> = {
@@ -209,7 +210,7 @@ export default function App() {
           <div className="relative">
             <textarea
               className="neu-inset no-scrollbar w-full min-h-28 sm:min-h-32 p-4 pr-10 text-sm outline-none resize-y placeholder:text-[color:var(--muted)] bg-transparent"
-              placeholder={"Paste post URLs — one per line\n\nhttps://www.facebook.com/…\nhttps://www.threads.com/share/…\nhttps://www.instagram.com/p/…"}
+              placeholder={"Paste post URLs — one per line\n\nhttps://www.facebook.com/…\nhttps://www.threads.com/share/…\nhttps://www.instagram.com/p/…\nhttps://www.pinterest.com/pin/…"}
               value={urlsText}
               onChange={(e) => setUrlsText(e.target.value)}
             />
@@ -285,7 +286,7 @@ export default function App() {
             <div className="text-sm space-y-2">
               <p className="font-semibold">No backend connected</p>
               <p className="text-muted">
-                Browsers can't read Facebook/Threads/Instagram responses directly (CORS),
+                Browsers can't read Facebook/Threads/Instagram/Pinterest responses directly (CORS),
                 so this page needs a backend you control. Run this in the project:
               </p>
               <code className="neu-inset-sm block px-3 py-2 text-xs">python main.py --server</code>
@@ -316,7 +317,7 @@ export default function App() {
 
       <footer className="px-4 py-6 text-center text-xs text-muted flex items-center justify-center gap-1.5 flex-wrap">
         <span className="font-brand font-semibold">Maages</span>
-        <span>v0.7.0</span>
+        <span>v0.8.0</span>
         <span>·</span>
         <FaCopyright className="w-3 h-3" />
         <span>{new Date().getFullYear()} made by</span>

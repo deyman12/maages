@@ -1,10 +1,11 @@
 // Offline parser validation against saved HTML fixtures.
 // Usage: node --experimental-strip-types web/scripts/validate.mjs <fixture-dir>
-// Expected files in <fixture-dir>: fb_post.html, fb_set.html, threads.html, ig_post.html
+// Expected files in <fixture-dir>: fb_post.html, fb_set.html, threads.html, ig_post.html, pinterest.html
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import {
   parseFacebookImages, parseFacebookMeta, parseThreadsPost, parseInstagramPost,
+  parsePinterestPin,
 } from "../src/lib/parse.ts";
 
 const dir = process.argv[2];
@@ -28,6 +29,13 @@ const ig = parseInstagramPost(read("ig_post.html"),
 console.log("IG:", ig.author, "| likes:", ig.likes, "| comments:", ig.comments,
   "| images:", ig.images.length, ig.images.map((i) => `${i.width}x${i.height}`).join(" "));
 
-const pass = fbImgs.length === 8 && th.images.length === 4 && ig.images.length === 3;
+const pi = parsePinterestPin(read("pinterest.html"),
+  "https://id.pinterest.com/pin/807551776975961652/",
+  "https://www.pinterest.com/pin/807551776975961652/");
+console.log("Pinterest:", pi.author, "| shares:", pi.shares, "| images:", pi.images.length,
+  pi.images.map((i) => i.uri.match(/originals\/(.+)\//)?.[1] || "?").join(" "));
+
+const pass = fbImgs.length === 8 && th.images.length === 4 && ig.images.length === 3
+  && pi.images.length === 5 && pi.author === "trulyaccursed";
 console.log(pass ? "OK — all parsers extracted images" : "FAIL — a parser found nothing");
 process.exit(pass ? 0 : 1);

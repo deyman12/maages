@@ -15,6 +15,7 @@ const URLS = [
   "https://www.threads.com/share/IacmJJkA6",
   "https://www.instagram.com/p/DfLvOH7FD12/",
   "https://web.facebook.com/share/p/1J4E7insiY/",
+  "https://id.pinterest.com/pin/807551776975961652/",
   "https://www.threads.com/share/HG-Q_AiVM", // hyphen+underscore share id must validate
   "https://www.threads.com/adbadbasdsa", // must be rejected client-side
 ].join("\n");

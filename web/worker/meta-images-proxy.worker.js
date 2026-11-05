@@ -1,10 +1,12 @@
 // meta-images CORS relay — deploy free on Cloudflare Workers (or any edge).
-// Restricts itself to Meta hosts so it can't be abused as an open proxy.
+// Restricts itself to the supported platforms' hosts so it can't be abused
+// as an open proxy.
 //
 //   npm i -g wrangler && wrangler deploy        (after `wrangler init`)
 //   then paste your worker URL into the app's "proxy settings".
 
-const ALLOWED = /(facebook\.com|instagram\.com|threads\.com|fbcdn\.net|cdninstagram\.com)$/i;
+const ALLOWED =
+  /(facebook\.com|instagram\.com|threads\.com|fbcdn\.net|cdninstagram\.com|pinterest\.[a-z.]+|pin\.it|pinimg\.com)$/i;
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
   "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";

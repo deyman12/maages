@@ -2,6 +2,30 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-11-05
+### Added
+- **Pinterest platform support** — anonymous extraction of every image from
+  public pins: `pinterest.<tld>/pin/<id>/` links (incl. `id.pinterest.com`
+  and ccTLD variants) and `pin.it/…` short links. Carousel pins expose all
+  slots at true original resolution via `i.pinimg.com/originals/…` derived
+  from each image signature; single-image and video-cover pins fall back to
+  `images_orig` / `og:image`.
+- New `meta_images.core.pinterest` extractor (Relay-JSON based, parse +
+  pure `parse_html` split), platform detection/URL validation, CLI
+  `--source pinterest`, API CDN allowlist (`pinimg.com`) and referer wiring.
+- Web UI: Pinterest in the source filter, progress platform row and result
+  cards (`SiPinterest` badge); relay-mode JS port of the parser and
+  extended worker host allowlist for personal relays.
+- Resilience: Pinterest page fetches retry up to 3 times, switching to the
+  direct `/pin/<id>/` URL when a short link lands on a client-rendered
+  shell page without embedded data (observed intermittently ~25% of
+  consecutive hits).
+- e2e batch now includes a real 5-image Pinterest carousel; offline pytest
+  covers the extractor against a saved fixture plus the fallback path.
+
+### Fixed
+- Python package version (`0.6.0`) re-synced with the web release line.
+
 ## [0.7.0] - 2026-11-05
 ### Added
 - **Four result display styles** — single-image **Carousel** (default,

@@ -5,7 +5,7 @@
 
 import {
   parseFacebookImages, parseFacebookMeta,
-  parseThreadsPost, parseInstagramPost, facebookSetUrl,
+  parseThreadsPost, parseInstagramPost, parsePinterestPin, facebookSetUrl,
 } from "./parse";
 import { classifyUrl, detectPlatform } from "./validate";
 import type {
@@ -124,6 +124,9 @@ async function localParseOne(url: string, relay: string, platform: Platform | nu
   if (plat === "threads") {
     const t = parseThreadsPost(html);
     return toPost({ ...t, comments: null, shares: t.quotes }, url, plat);
+  }
+  if (plat === "pinterest") {
+    return toPost(parsePinterestPin(html, url), url, plat);
   }
   const clean = url.split("?")[0];
   const igHtml = clean === url ? html : await relayFetch(relay, clean);

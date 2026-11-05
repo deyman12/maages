@@ -3,14 +3,15 @@
 import logging
 import re
 
-from . import facebook, instagram, threads
+from . import facebook, instagram, pinterest, threads
 from .http import new_session
 from .models import Post
 from .validation import validate_url
 
 LOG = logging.getLogger("meta_images.registry")
 
-PARSERS = {"facebook": facebook, "threads": threads, "instagram": instagram}
+PARSERS = {"facebook": facebook, "threads": threads,
+           "instagram": instagram, "pinterest": pinterest}
 
 
 def detect_platform(url: str) -> str | None:
@@ -18,6 +19,8 @@ def detect_platform(url: str) -> str | None:
         return "threads"
     if re.search(r"instagram\.com", url, re.I):
         return "instagram"
+    if re.search(r"pinterest\.[a-z.]+|pin\.it", url, re.I):
+        return "pinterest"
     if re.search(r"facebook\.com|fb\.me", url, re.I):
         return "facebook"
     return None

@@ -6,7 +6,7 @@ export interface ImageRef {
   uri: string;
 }
 
-export type Platform = "facebook" | "threads" | "instagram";
+export type Platform = "facebook" | "threads" | "instagram" | "pinterest";
 
 export type ViewStyle = "carousel" | "compact" | "list" | "grid";
 

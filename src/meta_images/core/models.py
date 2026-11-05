@@ -1,11 +1,12 @@
 from dataclasses import dataclass, field
 
-PLATFORMS = ("facebook", "threads", "instagram")
+PLATFORMS = ("facebook", "threads", "instagram", "pinterest")
 
 REFERER_BY_PLATFORM = {
     "facebook": "https://www.facebook.com/",
     "threads": "https://www.threads.com/",
     "instagram": "https://www.instagram.com/",
+    "pinterest": "https://www.pinterest.com/",
 }
 
 

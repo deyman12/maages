@@ -218,3 +218,83 @@ export function parseInstagramPost(pageText: string, postUrl = "") {
   }
   return out;
 }
+
+// ---------- Pinterest ----------
+// Public /pin/<id>/ pages server-render the whole pin inside a Relay script.
+// Raw text only — the payload is plain JSON. Originals live at
+// i.pinimg.com/originals/<h1>/<h2>/<h3>/<sig>.jpg (exactly three 2-hex
+// segments or S3 denies).
+
+const PINTEREST_RELAY_RE =
+  /<script data-relay-completed-request="true"[^>]*>([\s\S]*?)<\/script>/g;
+const PIN_ID_RE = /pinterest\.[a-z.]+\/pin\/(?:[^/?#]+\/)?(\d+)/i;
+
+function findPinterestPin(node: any, depth = 0): any {
+  if (depth > 12) return null;
+  if (Array.isArray(node)) {
+    for (const v of node) { const f = findPinterestPin(v, depth + 1); if (f) return f; }
+    return null;
+  }
+  if (node && typeof node === "object") {
+    if (node.__typename === "Pin"
+      && ("images_orig" in node || "carouselData" in node)) return node;
+    for (const v of Object.values(node)) {
+      const f = findPinterestPin(v, depth + 1);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
+function pinterestPinFromHtml(pageText: string): any {
+  for (const m of pageText.matchAll(PINTEREST_RELAY_RE)) {
+    const payload = m[1].trim().match(/\("([^"]*)",\s*(\{[\s\S]*\})\);?\s*$/);
+    if (!payload) continue;
+    let data: any;
+    try { data = JSON.parse(payload[2]); } catch { continue; }
+    const pin = findPinterestPin(data);
+    if (pin) return pin;
+  }
+  return null;
+}
+
+export function parsePinterestPin(pageText: string, postUrl = "", canonical = "") {
+  const urlId = canonical.match(PIN_ID_RE)?.[1] || postUrl.match(PIN_ID_RE)?.[1];
+  const out = { platform: "pinterest" as Platform, author: "pinterest",
+    postId: urlId || "unknown", caption: null as string | null,
+    likes: null as number | null, comments: null as number | null,
+    shares: null as number | null, avatarUrl: null as string | null,
+    images: [] as ImageRef[], warning: null as string | null };
+
+  const pin = pinterestPinFromHtml(pageText);
+  if (pin) {
+    out.postId = urlId || out.postId;
+    const boardSegs = String(pin.board?.url || "").split("/").filter(Boolean);
+    if (boardSegs.length) out.author = boardSegs[0];
+    out.caption = pin.description || pin.title || null;
+    out.shares = pin.repinCount ?? null;
+    const sigs: string[] = [];
+    const push = (s?: string) => { if (s && !sigs.includes(s)) sigs.push(s); };
+    for (const slot of pin.carouselData?.carouselSlots || []) push(slot.imageSignature);
+    push(pin.imageSignature);
+    out.images = sigs.map((sig, i) => ({
+      id: sig, index: i + 1, width: null, height: null,
+      uri: `https://i.pinimg.com/originals/${sig.slice(0, 2)}/${sig.slice(2, 4)}/${sig.slice(4, 6)}/${sig}.jpg`,
+    }));
+    if (!out.images.length && pin.images_orig?.url) {
+      out.images = [{ id: String(pin.imageSignature || "image"), index: 1,
+        width: null, height: null, uri: pin.images_orig.url }];
+    }
+    if (pin.isVideo) out.warning = "Video pin — only the cover image is available.";
+  }
+  if (!out.images.length) {
+    const og = metaContent(pageText, "og:image");
+    if (og) {
+      out.images = [{ id: out.postId, index: 1, width: null, height: null, uri: og }];
+      if (!pin) out.warning = "No embedded pin data found — only the preview image is public.";
+    } else {
+      out.warning = "No public image data found for this pin.";
+    }
+  }
+  return out;
+}

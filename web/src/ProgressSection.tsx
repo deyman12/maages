@@ -2,14 +2,15 @@ import { useEffect, useState } from "react";
 import {
   FiCheck, FiX, FiImage, FiActivity, FiCheckCircle, FiAlertCircle,
 } from "react-icons/fi";
-import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
+import { SiFacebook, SiThreads, SiInstagram, SiPinterest } from "react-icons/si";
 import type { IconType } from "react-icons";
 import type { Platform, ProgressState } from "./lib/types";
 
 const PLAT_ICON: Record<Platform, IconType> = {
   facebook: SiFacebook, threads: SiThreads, instagram: SiInstagram,
+  pinterest: SiPinterest,
 };
-const PLATS: Platform[] = ["facebook", "threads", "instagram"];
+const PLATS: Platform[] = ["facebook", "threads", "instagram", "pinterest"];
 
 function fmtTime(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));

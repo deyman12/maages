@@ -22,6 +22,10 @@ PATTERNS = {
         r"story\.php\?.*story_fbid=.*|"
         r"media/set/\?.*set=pcb\..*)"
         r"|^https?://(?:www\.)?fb\.me/[A-Za-z0-9._-]+/?$"),
+    "pinterest": re.compile(
+        r"^https?://(?:[a-z]{2,3}\.)?pinterest\.[a-z.]+/pin/(?:[^/?#]+/)?\d+/?"
+        r"(?:\?.*)?$"
+        r"|^https?://pin\.it/[A-Za-z0-9_-]+/?$"),
 }
 
 EXAMPLES = {
@@ -30,6 +34,8 @@ EXAMPLES = {
     "instagram": "https://www.instagram.com/p/ABC123/",
     "facebook": "https://www.facebook.com/share/p/ABC123/ or "
                 "https://www.facebook.com/user/posts/pfbidXYZ",
+    "pinterest": "https://www.pinterest.com/pin/1234567890/ or "
+                 "https://pin.it/ABC12xy",
 }
 
 
@@ -40,8 +46,8 @@ def validate_url(url: str, platform: str | None = None) -> str:
     platform = platform or detect_platform(url)
     if not platform:
         raise ValueError(
-            "Unsupported URL: only Facebook, Threads and Instagram post "
-            "links are accepted — " + url)
+            "Unsupported URL: only Facebook, Threads, Instagram and "
+            "Pinterest post links are accepted — " + url)
     if not PATTERNS[platform].match(url):
         raise ValueError("Not a valid {} post URL: {} (expected: {})".format(
             platform, url, EXAMPLES[platform]))

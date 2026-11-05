@@ -4,15 +4,15 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Platforms 3](https://img.shields.io/badge/platforms-Facebook%20%C2%B7%20Threads%20%C2%B7%20Instagram-lightgrey)](#how-it-works)
+[![Platforms 4](https://img.shields.io/badge/platforms-Facebook%20%C2%B7%20Threads%20%C2%B7%20Instagram%20%C2%B7%20Pinterest-lightgrey)](#how-it-works)
 [![TLS impersonation curl_cffi](https://img.shields.io/badge/TLS--impersonation-curl__cffi-orange)](https://github.com/yifeikong/curl_cffi)
 
-Download **all** images from public Facebook, Threads and Instagram posts —
+Download **all** images from public Facebook, Threads, Instagram and Pinterest posts —
 anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
 
 ## Features
 
-- **Three platforms** — Facebook, Threads and Instagram carousels, fully
+- **Four platforms** — Facebook, Threads, Instagram and Pinterest carousels, fully
   parsed from server-rendered data (no API keys, no session)
 - **Complete carousels** — Facebook `media/set` quirk gets every image (the
   post page only server-renders the first 5); Threads/Instagram expose
@@ -37,7 +37,7 @@ anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
   total count and CSV export (`maages_download_history_<timestamp>.csv`)
 - **ZIP naming** — per-post archives are `<author>_<post_id>_<count>.zip`,
   batch archives `maages_batch_<N>posts_<M>images.zip`; images inside are
-  always `<idImage>_<index>.<ext>` on all three platforms
+  always `<idImage>_<index>.<ext>` on all platforms
 - **Organized output** — `downloads/<platform>/<author>/<post_id>/…`
 - **Parallel + resume-safe + deduplicated** — asyncio downloads, skip
   existing files, byte-identical images (md5) collapsed
@@ -71,7 +71,7 @@ python main.py --help
 
 | Option | Description |
 |--------|-------------|
-| `-s, --source` | `facebook` \| `threads` \| `instagram` (default: detect from URL) |
+| `-s, --source` | `facebook` \| `threads` \| `instagram` \| `pinterest` (default: detect from URL) |
 | `-f, --file PATH` | URL list file (repeatable) |
 | `-w, --workers N` | parallel image downloads per post (default 4) |
 | `-n, --dry-run` | discover and list images without downloading |
@@ -128,7 +128,7 @@ in — they're unreliable and your URLs aren't private when they relay them.
 Only needed if you want the static GitHub Pages UI to work *without* running
 `python main.py --server` on the machine you browse from. A relay is any
 endpoint **you control** that can (1) fetch `facebook.com` / `threads.com` /
-`instagram.com` pages and (2) add `Access-Control-Allow-Origin` to its
+`instagram.com` / `pinterest.com` pages and (2) add `Access-Control-Allow-Origin` to its
 responses — all parsing then happens in your browser with the same extractors
 ported to TS. In the app's settings use the template
 `https://<your-endpoint>?url={url}` (`{url}` = URL-encoded target).
@@ -170,6 +170,7 @@ Two rules for any relay you deploy:
 | Facebook  | ✅ all carousel images at max viewer resolution |
 | Threads   | ✅ all images incl. **original resolution**, caption, likes, quotes |
 | Instagram | ✅ full carousel + metadata on non-age-gated posts (age-gated posts only expose the first image anonymously) |
+| Pinterest | ✅ all carousel images at **original resolution** via `/pin/<id>/` or `pin.it` short links (board/profile listings not supported) |
 
 ## Server API reference
 
@@ -199,7 +200,7 @@ curl -X POST http://127.0.0.1:8765/api/zip \
 `/api/parse` returns, per post: `platform`, `author`, `postId`, `caption`,
 `avatarUrl`, `likes`, `comments`, `shares`, `warning` and `images[]`
 (`id`, `index`, `width`, `height`, `uri`). `source` may force
-`"facebook" | "threads" | "instagram"`; `null` auto-detects from the URL.
+`"facebook" | "threads" | "instagram" | "pinterest"`; `null` auto-detects from the URL.
 The ZIP uses the CLI's folder layout (`<platform>/<author>/<post_id>/…`),
 names images `<idImage>_<index>.<ext>` consistently across platforms and
 includes a `_metadata.json` per post. The archive filename follows the same
@@ -221,6 +222,10 @@ network.
    **Instagram**: parse the `<script type="application/json">` block
    embedding the full media object (`carousel_media`, caption, counts);
    the first candidate of each item is the original-resolution file.
+   **Pinterest**: parse the pin object out of the
+   `<script data-relay-completed-request>` payload; every carousel slot is a
+   32-hex signature, and `i.pinimg.com/originals/<x1>/<x2>/<x3>/<sig>.jpg`
+   gives the true original (short links and shell pages re-fetched once).
 3. Download URIs verbatim and in parallel — CDN links are signed; rewriting
    their parameters returns a rejection stub.
 
@@ -232,6 +237,7 @@ src/meta_images/
 ├── core/                     shared extraction engine (CLI + web API)
 │   ├── facebook.py           story_fbid + media/set parsing
 │   ├── threads.py            thread JSON window parsing
+│   ├── pinterest.py          pin Relay-JSON extraction + originals URLs
 │   ├── instagram.py          embedded <script type="application/json"> walk
 │   ├── registry.py           platform detection + dispatch
 │   ├── http.py               curl_cffi session, retries, de-escape
@@ -255,7 +261,7 @@ node web/scripts/e2e.mjs                         # real-browser UI test
 
 The e2e script (Playwright) drives the served UI in Chromium at three
 viewports — desktop 1280x900, mobile 390x844 and Samsung Galaxy A55
-360x800: pastes a mixed batch (Threads + Instagram + Facebook + a
+360x800: pastes a mixed batch (Threads + Instagram + Facebook + Pinterest + a
 hyphen/underscore share id + one deliberately invalid URL), asserts the
 invalid one is rejected inline, screenshots light/dark results into
 `reports/shots/`, and downloads the batch and per-post ZIPs asserting both
@@ -268,6 +274,7 @@ naming scheme and non-trivial size. Run it after `python main.py --server`.
 | Facebook | `facebook.com/share/p/<id>/`, `facebook.com/<user>/posts/pfbid…`, `photo.php?fbid=…`, `story.php?story_fbid=…`, `media/set/?set=pcb.…`, `fb.me/…` | profile pages, bare domain |
 | Threads  | `threads.com/share/<id>`, `threads.com/@user/post/<code>` | `threads.com/adbadbasdsa` |
 | Instagram| `instagram.com/p/<code>/`, `instagram.com/reel(s)/<code>/` | profile pages |
+| Pinterest| `pinterest.<tld>/pin/<id>/` (any ccTLD/subdomain), `pin.it/<code>` | profile/board pages, bare domain |
 
 Validation lives in `src/meta_images/core/validation.py` and its TS mirror
 `web/src/lib/validate.ts` — keep both in sync.

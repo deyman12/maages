@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   FiHeart, FiMessageCircle, FiShare2, FiDownload, FiPackage, FiAlertCircle,
 } from "react-icons/fi";
-import { SiFacebook, SiThreads, SiInstagram } from "react-icons/si";
+import { SiFacebook, SiThreads, SiInstagram, SiPinterest } from "react-icons/si";
 import type { IconType } from "react-icons";
 import type { Engine, Post, ViewStyle } from "./lib/types";
 import { CarouselView, ListView, CompactView } from "./ResultViews";
@@ -10,6 +10,7 @@ import Lightbox from "./Lightbox";
 
 const PLATFORM_ICON: Record<string, IconType> = {
   facebook: SiFacebook, threads: SiThreads, instagram: SiInstagram,
+  pinterest: SiPinterest,
 };
 
 function fmt(n: number | null | undefined): string | null {

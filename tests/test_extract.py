@@ -46,7 +46,16 @@ def test_detect_platform():
     assert detect_platform("https://www.threads.com/share/x") == "threads"
     assert detect_platform("https://www.instagram.com/p/ABC/") == "instagram"
     assert detect_platform("https://web.facebook.com/share/p/x") == "facebook"
+    assert detect_platform("https://id.pinterest.com/pin/123/") == "pinterest"
+    assert detect_platform("https://pin.it/AbCdEf") == "pinterest"
     assert detect_platform("https://example.com") is None
+
+
+def test_originals_url_needs_three_hex_segments():
+    from meta_images.core.pinterest import _originals_url
+    sig = "f2a1b843b718e927bc19db56635382f0"
+    assert _originals_url(sig) == (
+        "https://i.pinimg.com/originals/f2/a1/b8/" + sig + ".jpg")
 
 
 def test_validate_accepts_real_post_urls():
@@ -63,6 +72,9 @@ def test_validate_accepts_real_post_urls():
         "https://www.facebook.com/story.php?story_fbid=122&id=44",
         "https://www.facebook.com/media/set/?set=pcb.122180468162651336",
         "https://fb.me/AbCdEf",
+        "https://id.pinterest.com/pin/807551776975961652/",
+        "https://www.pinterest.com/pin/807551776975961652",
+        "https://pin.it/6b0URWcPT",
     ]
     for url in ok:
         validate_url(url)  # must not raise
@@ -74,6 +86,8 @@ def test_validate_rejects_junk_before_any_request():
         ("https://www.threads.com/", "threads"),
         ("https://www.instagram.com/miee_cos/", "instagram"),
         ("https://www.facebook.com/mangakakalot.official/", "facebook"),
+        ("https://www.pinterest.com/trulyaccursed/", "pinterest"),
+        ("https://i.pinimg.com/originals/f2/a1/b8/x.jpg", "pinterest"),
         ("https://example.com/p/ABC", None),
     ]
     for url, _ in bad:
