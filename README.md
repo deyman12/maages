@@ -21,6 +21,11 @@ anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
 - **Web UI** — `python main.py --server` starts the API *and* serves the
   React + TypeScript app; open `http://127.0.0.1:8765`, paste URLs, preview
   full captions and metadata, download one ZIP
+- **Fetch progress** — a live section inside the main card while fetching:
+  overall percent bar (ok / failed / in-flight segments), elapsed + ETA,
+  per-platform progress with brand icons, image and throughput counters,
+  and the post currently being processed; timers freeze in a clear
+  completed state at 100%
 - **URL history** — every fetched/packed URL is stored in your browser
   (localStorage) with date & time; scrollable modal with one-click copy,
   total count and CSV export (`maages_download_history_<timestamp>.csv`)

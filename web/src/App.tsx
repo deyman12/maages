@@ -10,9 +10,10 @@ import { createEngine, findServer, probeServer, connectServer, getRelay, setRela
 import { classifyUrl } from "./lib/validate";
 import { saveBlob } from "./lib/zip";
 import { addHistory, listHistory } from "./lib/history";
-import type { Platform } from "./lib/types";
+import type { PlatProgress, Platform, Post, ProgressState } from "./lib/types";
 import PostCard from "./PostCard";
 import HistoryModal from "./HistoryModal";
+import ProgressSection from "./ProgressSection";
 
 const SOURCES: { key: Platform | null; label: string; icon: IconType }[] = [
   { key: null, label: "Auto", icon: FiZap },
@@ -35,7 +36,8 @@ export default function App() {
   const [dark, setDark] = useTheme();
   const [urlsText, setUrlsText] = useState("");
   const [source, setSource] = useState<Platform | null>(null);
-  const [posts, setPosts] = useState<import("./lib/types").Post[]>([]);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [prog, setProg] = useState<ProgressState | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [serverBase, setServerBase] = useState<string | null | undefined>(undefined); // undefined = probing
@@ -81,16 +83,58 @@ export default function App() {
     if (!validCount) { setError(validUrls.length ? "None of the pasted URLs are valid post links." : "Paste at least one post URL."); return; }
     setError(""); setBusy("Fetching posts…");
     addHistory(validUrls); setHistoryCount(listHistory().length);
+
+    const perPlat: Partial<Record<Platform, PlatProgress>> = {};
+    for (const c of classified) {
+      if (c.valid && c.platform) {
+        const st = perPlat[c.platform] || (perPlat[c.platform] = { total: 0, ok: 0, failed: 0 });
+        st.total += 1;
+      }
+    }
+    setProg({
+      phase: "running", total: validCount, done: 0, failed: 0, images: 0,
+      startedAt: Date.now(), finishedAt: null, current: null, perPlat,
+    });
+
+    const bump = (platform: Platform | null, ok: boolean, imgs: number) =>
+      setProg((p) => {
+        if (!p) return p;
+        const pp = { ...p.perPlat };
+        if (platform && pp[platform]) {
+          pp[platform] = { ...pp[platform],
+            ok: pp[platform].ok + (ok ? 1 : 0),
+            failed: pp[platform].failed + (ok ? 0 : 1) };
+        }
+        return { ...p, done: p.done + 1, failed: p.failed + (ok ? 0 : 1),
+          images: p.images + imgs, perPlat: pp, current: null };
+      });
+
+    const collected: Post[] = [];
     try {
       const found = await refreshConnection();
       const active = createEngine({ serverBase: found ?? null, relay });
-      const { posts: result } = await active.parse(validUrls, source);
-      setPosts(result);
-      if (result.length && result.every((p) => p.error)) {
+      // One request per URL so the progress section gets real per-URL events.
+      for (const url of validUrls) {
+        const plat = classifyUrl(url, source).platform;
+        setProg((p) => (p ? { ...p, current: { url, platform: plat } } : p));
+        try {
+          const { posts: result } = await active.parse([url], source);
+          const p0 = result[0];
+          const ok = !!p0 && !p0.error;
+          collected.push(...result);
+          bump(plat, ok, p0?.images?.length || 0);
+        } catch {
+          bump(plat, false, 0);
+        }
+      }
+      setPosts(collected);
+      if (collected.length && collected.every((p) => p.error)) {
         setError("None of the posts could be parsed — see cards below.");
       }
+      setProg((p) => (p ? { ...p, phase: "done", finishedAt: Date.now(), current: null } : p));
     } catch (err: any) {
       setError(String(err?.message || err));
+      setProg(null);
     } finally { setBusy(""); }
   }
 
@@ -190,6 +234,8 @@ export default function App() {
             </div>
           </div>
 
+          {prog && <ProgressSection prog={prog} />}
+
           {/* Bottom row inside the card: validity left, history right. */}
           <div className="flex items-center justify-between gap-3">
             <div className="text-xs flex flex-wrap gap-x-3 gap-y-1 min-w-0">
@@ -247,7 +293,7 @@ export default function App() {
 
       <footer className="px-4 py-6 text-center text-xs text-muted flex items-center justify-center gap-1.5 flex-wrap">
         <span className="font-brand font-semibold">Maages</span>
-        <span>v0.5.0</span>
+        <span>v0.6.0</span>
         <span>·</span>
         <FaCopyright className="w-3 h-3" />
         <span>{new Date().getFullYear()} made by</span>

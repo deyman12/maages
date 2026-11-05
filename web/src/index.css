@@ -61,3 +61,14 @@ body { font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif; }
 /* Hide scrollbars while keeping the element scrollable (textarea, modals). */
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+/* In-flight segment of the fetch progress bar. */
+.progress-inflight {
+  background-color: var(--accent);
+  opacity: .6;
+  background-image: linear-gradient(45deg, rgba(255,255,255,.28) 25%, transparent 25%,
+    transparent 50%, rgba(255,255,255,.28) 50%, rgba(255,255,255,.28) 75%, transparent 75%);
+  background-size: 12px 12px;
+  animation: progress-stripes 1s linear infinite;
+}
+@keyframes progress-stripes { to { background-position: 12px 0; } }

@@ -2,6 +2,22 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-05
+### Added
+- **Fetch progress section** (Concept B) inside the main card: overall
+  percent bar with green ok / red failed / striped in-flight segments,
+  ok/failed/image/throughput chips, elapsed + live ETA, per-platform
+  progress bars with brand icons, and a "processing <platform> · <url>"
+  line for the current post.
+- Fetch now parses **one URL per request** so progress reflects real
+  per-URL completion instead of a single blind round-trip.
+- e2e asserts the completed state ("Finished N URLs") and that
+  elapsed/ETA timers are gone once processing ends.
+
+### Changed
+- History trigger moved inside the main card bottom row (validity left,
+  History right).
+
 ## [0.5.0] - 2026-11-04
 ### Added
 - **Rebrand to Maages** — card wordmark in Space Grotesk, page title, SEO

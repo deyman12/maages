@@ -40,6 +40,24 @@ export interface ZipResult {
   filename: string;
 }
 
+export interface PlatProgress {
+  total: number;
+  ok: number;
+  failed: number;
+}
+
+export interface ProgressState {
+  phase: "running" | "done";
+  total: number;
+  done: number;
+  failed: number;
+  images: number;
+  startedAt: number;
+  finishedAt: number | null;
+  current: { url: string; platform: Platform | null } | null;
+  perPlat: Partial<Record<Platform, PlatProgress>>;
+}
+
 export interface Engine {
   mode: "server" | "relay" | "none";
   parse(urls: string[], source: Platform | null): Promise<ParseResult>;

@@ -61,6 +61,14 @@ try {
       !validity.includes("HG-Q_AiVM — Invalid"));
 
     await page.getByRole("button", { name: /^Fetch$/i }).click();
+    // capture the progress section mid-run (before the last URL completes)
+    await page.waitForTimeout(2500);
+    if (label === "desktop") {
+      const bar = page.locator(".progress-inflight");
+      check("desktop: in-flight segment animating mid-run", await bar.count() > 0);
+      await page.locator("section.neu").first()
+        .screenshot({ path: join(OUT, "desktop-progress-midrun.png") });
+    }
     await page.waitForSelector("img[alt='image 1']", { timeout: 60000 });
     // force lazy tiles to load by scrolling, then wait for completion
     await page.evaluate(async () => {
@@ -74,6 +82,12 @@ try {
           new Promise((r) => { i.onload = i.onerror = r; }))));
     });
     await snap(page, `${label}-results`);
+
+    await page.waitForFunction(
+      () => /Finished \d+ URLs?/.test(document.body.innerText), { timeout: 120000 });
+    const bodyText = await page.locator("body").innerText();
+    check(`${label}: progress completed state`, /Finished \d+ URLs?/.test(bodyText));
+    check(`${label}: timers frozen after completion`, !/elapsed/i.test(bodyText));
 
     if (label === "desktop") {
       // batch ZIP: must be non-trivial and named maages_batch_Nposts_Mimages.zip
