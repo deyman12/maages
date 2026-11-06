@@ -150,7 +150,14 @@ async def _download_post(post: Post, root, workers: int):
               for img in images))
     entries = [r for r in results if r]
     kept = _dedup(directory, entries)
-    write_manifest(directory, post, entries)
+    write_manifest(directory, post, entries, {
+        "discovered": len(post.images),
+        "attempted": len(images),
+        "downloaded": sum(1 for e in entries if not e["skipped"]),
+        "skipped_existing": sum(1 for e in entries if e["skipped"]),
+        "duplicates_removed": len(entries) - len(kept),
+        "failed": len(images) - len(entries),
+    })
     return kept, len(post.images) - len(entries)
 
 
