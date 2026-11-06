@@ -70,7 +70,8 @@ def test_parse_wrong_source_combo_is_controlled(client):
 def test_internal_exception_details_are_collapsed(client, monkeypatch):
     def boom(url, session=None, platform=None):
         raise RuntimeError("<html> secret-ish internals at 10.0.0.5")
-    monkeypatch.setattr(api_app, "parse_post", boom)
+    from meta_images import services
+    monkeypatch.setattr(services, "parse_post", boom)
     resp = client.post("/api/parse",
                        json={"urls": ["https://pin.it/abc"]})
     error = resp.json()["posts"][0]["error"]

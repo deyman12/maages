@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from meta_images import downloader
 from meta_images.api import app as api_app
+from meta_images import services
 from meta_images.core import limits
 from meta_images.core.models import ImageRef, Post
 
@@ -143,9 +144,9 @@ def client():
 
 
 def stub_batch(monkeypatch, posts):
-    monkeypatch.setattr(api_app, "parse_post",
+    monkeypatch.setattr(services, "parse_post",
                         lambda url, platform=None: posts[url])
-    monkeypatch.setattr(api_app, "collect_zip_items",
+    monkeypatch.setattr(services, "collect_zip_items",
                         lambda post: [("pinterest/author/{}/i_{:02d}.jpg"
                                        .format(post.post_id, i), b"z" * 2000)
                                       for i in range(10)])
@@ -155,22 +156,22 @@ def test_build_zip_entry_cap_and_cleanup(monkeypatch, tmp_path):
     post = make_post(10)
     stub_batch(monkeypatch, {"u": post})
     monkeypatch.setattr(limits, "MAX_ZIP_ENTRIES", 3)
-    path, size, errors, done = api_app._build_zip(["u"], None)
+    archive = services.build_archive(["u"], None)
     try:
-        with zipfile.ZipFile(path) as zf:
+        with zipfile.ZipFile(archive.path) as zf:
             assert len(zf.namelist()) == 3
-        assert done == []
-        assert any("entry cap" in e for e in errors)
+        assert archive.done == []
+        assert any("entry cap" in e for e in archive.errors)
     finally:
-        os.unlink(path)
-    assert not os.path.exists(path)
+        os.unlink(archive.path)
+    assert not os.path.exists(archive.path)
 
 
 def test_zip_endpoint_success_deletes_temp_file(client, monkeypatch):
     post = make_post(1)
-    monkeypatch.setattr(api_app, "parse_post",
+    monkeypatch.setattr(services, "parse_post",
                         lambda url, platform=None: post)
-    monkeypatch.setattr(api_app, "collect_zip_items",
+    monkeypatch.setattr(services, "collect_zip_items",
                         lambda p: [("pinterest/author/p1/i_00.jpg",
                                     b"z" * 2000)])
     before = _temp_zips()
@@ -187,11 +188,21 @@ def test_zip_endpoint_success_deletes_temp_file(client, monkeypatch):
 def test_zip_endpoint_failure_leaves_no_temp_file(client, monkeypatch):
     def boom(url, platform=None):
         raise RuntimeError("nope")
-    monkeypatch.setattr(api_app, "parse_post", boom)
+    monkeypatch.setattr(services, "parse_post", boom)
     before = _temp_zips()
     resp = client.post("/api/zip", json={"urls": ["u1", "u2"]})
     assert resp.status_code == 422
     assert _temp_zips() == before
+
+
+def test_zip_zero_images_is_not_a_successful_download(client, monkeypatch):
+    post = make_post(3)
+    monkeypatch.setattr(services, "parse_post",
+                        lambda url, platform=None: post)
+    monkeypatch.setattr(services, "collect_zip_items", lambda p: [])
+    resp = client.post("/api/zip", json={"urls": ["u"]})
+    assert resp.status_code == 422
+    assert _temp_zips() == _temp_zips()  # no leaked temp files
 
 
 def _temp_zips():

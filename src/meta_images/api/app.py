@@ -6,12 +6,8 @@ server when the user runs it locally (permissive CORS on /api only).
 """
 
 import asyncio
-import json
 import logging
-import os
 import re
-import tempfile
-import zipfile
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Response
@@ -22,11 +18,9 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 
 from .. import __version__
+from .. import services
 from ..core import limits, netguard
 from ..core.models import REFERER_BY_PLATFORM, Platform
-from ..core.registry import parse_post
-from ..downloader import collect_zip_items
-from ..storage import safe_slug
 
 LOG = logging.getLogger("meta_images.api")
 
@@ -54,14 +48,6 @@ class UrlsRequest(BaseModel):
 CDN_HOSTS = netguard.ALLOWED_CDN_SUFFIXES
 
 
-def client_error_text(exc: Exception) -> str:
-    """Message safe for clients: our own ValueError texts are curated
-    validation hints; anything else is collapsed to a generic line."""
-    if isinstance(exc, ValueError):
-        return str(exc)[:200]
-    return "could not process this URL"
-
-
 def _fetch_bytes(url: str, referer: str):
     # SSRF surface: strict scheme/host/IP/redirect/size validation per hop.
     try:
@@ -70,82 +56,6 @@ def _fetch_bytes(url: str, referer: str):
         raise HTTPException(400, str(exc))
     except netguard.FetchError as exc:
         raise HTTPException(502, str(exc))
-
-
-def _parse_all(urls, source):
-    results, failures = [], 0
-    for url in urls:
-        try:
-            results.append(parse_post(url, platform=source).to_dict())
-        except Exception as exc:
-            LOG.warning("Parse failed for %s: %s", url, exc)
-            failures += 1
-            results.append({"url": url, "error": client_error_text(exc)})
-    return results, failures
-
-
-def _build_zip(urls, source):
-    """Stream the archive to a temp file — an in-memory BytesIO would grow
-    with the whole batch and StreamingResponse over it is not memory-safe."""
-    fd, path = tempfile.mkstemp(prefix="maages_", suffix=".zip")
-    os.close(fd)
-    errors = []
-    done = []  # (author, post_id, image_count)
-    entries = 0
-    images_added = 0
-    total_bytes = 0
-    aborted = None
-    try:
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as zf:
-            for url in dict.fromkeys(urls):  # dup URLs would duplicate entries
-                try:
-                    post = parse_post(url, platform=source)
-                    items = collect_zip_items(post)
-                    if not items:
-                        errors.append("{}: no images".format(url))
-                    for name, content in items:
-                        if entries >= limits.MAX_ZIP_ENTRIES:
-                            aborted = "archive entry cap ({}) reached".format(
-                                limits.MAX_ZIP_ENTRIES)
-                            break
-                        if images_added >= limits.MAX_IMAGES_PER_BATCH:
-                            aborted = "batch image cap ({}) reached".format(
-                                limits.MAX_IMAGES_PER_BATCH)
-                            break
-                        if total_bytes + len(content) > limits.MAX_TOTAL_BYTES:
-                            aborted = "total byte cap ({}) reached".format(
-                                limits.MAX_TOTAL_BYTES)
-                            break
-                        zf.writestr(name, content)
-                        entries += 1
-                        images_added += 1
-                        total_bytes += len(content)
-                    if aborted:
-                        break
-                    manifest = {k: v for k, v in post.to_dict().items()
-                                if k != "images"}
-                    zf.writestr(safe_slug(post) + "/_metadata.json",
-                                json.dumps(manifest, indent=2,
-                                           ensure_ascii=False))
-                    entries += 1
-                    done.append((post.author, post.post_id, len(items)))
-                except Exception as exc:
-                    LOG.warning("Zip failed for %s: %s", url, exc)
-                    errors.append("{}: {}".format(url, client_error_text(exc)))
-    except Exception:
-        _unlink_quietly(path)
-        raise
-    if aborted:
-        LOG.warning("Zip aborted: %s", aborted)
-        errors.append(aborted)
-    return path, os.path.getsize(path), errors, done
-
-
-def _unlink_quietly(path):
-    try:
-        os.unlink(path)
-    except OSError:
-        pass
 
 
 def zip_filename(done) -> str:
@@ -188,24 +98,29 @@ def create_app() -> FastAPI:
 
     @app.post("/api/parse")
     async def parse(req: UrlsRequest):
-        results, failures = await asyncio.to_thread(_parse_all, req.urls,
-                                                    req.source)
+        results, failures = await asyncio.to_thread(services.parse_batch,
+                                                    req.urls, req.source)
         return {"posts": results, "failures": failures}
 
     @app.post("/api/zip")
     async def zip_all(req: UrlsRequest):
-        path, size, errors, done = await asyncio.to_thread(
-            _build_zip, req.urls, req.source)
-        # 22 bytes = an empty zip central directory
-        if not done or size <= 22:
-            _unlink_quietly(path)
-            raise HTTPException(422, "; ".join(errors) or "No images found")
+        archive = await asyncio.to_thread(services.build_archive, req.urls,
+                                          req.source)
+        # 22 bytes = an empty zip central directory; an archive whose
+        # posts all produced zero images is a failure, not a download
+        if (not archive.done or archive.size <= 22
+                or not sum(c for _a, _p, c in archive.done)):
+            services.unlink_quietly(archive.path)
+            raise HTTPException(422,
+                                "; ".join(archive.errors) or "No images found")
         headers = {}
-        if errors:
-            headers["X-Zip-Errors"] = str(len(errors))
-        return FileResponse(path, media_type="application/zip",
-                            filename=zip_filename(done), headers=headers,
-                            background=BackgroundTask(_unlink_quietly, path))
+        if archive.errors:
+            headers["X-Zip-Errors"] = str(len(archive.errors))
+        return FileResponse(archive.path, media_type="application/zip",
+                            filename=zip_filename(archive.done),
+                            headers=headers,
+                            background=BackgroundTask(services.unlink_quietly,
+                                                      archive.path))
 
     if DIST_DIR.is_dir():
         app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True),
