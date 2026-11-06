@@ -39,6 +39,8 @@ anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
   batch archives `maages_batch_<N>posts_<M>images.zip`; images inside are
   always `<idImage>_<index>.<ext>` on all platforms
 - **Organized output** — `downloads/<platform>/<author>/<post_id>/…`
+  (`-o/--output DIR` or `MAAGES_OUTPUT_DIR` override the default; an
+  installed package never writes inside site-packages)
 - **Parallel + resume-safe + deduplicated** — asyncio downloads, skip
   existing files, byte-identical images (md5) collapsed
 - **Batch mode** — many URLs from arguments or `.txt` files

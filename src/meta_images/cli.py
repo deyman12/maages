@@ -1,5 +1,6 @@
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -11,7 +12,20 @@ from .downloader import download_post
 
 LOG = logging.getLogger("meta_images")
 
-DEFAULT_OUTPUT = Path(__file__).resolve().parents[2] / "downloads"
+
+def resolve_output(explicit=None, env=None, package_root=None) -> Path:
+    """Never default inside an installed package directory: precedence is
+    --output, MAAGES_OUTPUT_DIR, source-checkout downloads/, cwd/downloads."""
+    if explicit:
+        return Path(explicit)
+    env = os.environ.get("MAAGES_OUTPUT_DIR", "") if env is None else env
+    if env:
+        return Path(env)
+    package_root = (package_root or
+                    Path(__file__).resolve().parents[2])
+    if (package_root / "main.py").exists():  # running from a checkout
+        return package_root / "downloads"
+    return Path.cwd() / "downloads"
 
 
 def read_url_file(path: Path) -> list[str]:
@@ -70,6 +84,10 @@ def build_parser() -> argparse.ArgumentParser:
                         default=4,
                         help="Parallel image downloads per post, 1-"
                              "{} (default: 4)".format(limits.MAX_WORKERS))
+    parser.add_argument("-o", "--output", metavar="DIR",
+                        help="Download root directory (default: ./downloads "
+                             "in a source checkout, cwd/downloads when "
+                             "installed; overrides MAAGES_OUTPUT_DIR)")
     parser.add_argument("-n", "--dry-run", action="store_true",
                         help="Discover and list images without downloading")
     parser.add_argument("--server", action="store_true",
@@ -115,7 +133,7 @@ def main(argv=None) -> int:
         LOG.error("No URLs given. Pass post URLs or a urls.txt file.")
         return 2
 
-    root = DEFAULT_OUTPUT
+    root = resolve_output(args.output)
     session = new_session()
     failures = 0
     for url in urls:

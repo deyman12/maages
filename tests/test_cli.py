@@ -67,3 +67,33 @@ def test_source_choices_are_the_supported_platforms():
         assert parse(["-s", platform]).source == platform
     with pytest.raises(SystemExit):
         parse(["-s", "tiktok"])
+
+
+# -- P1.5 output path resolution ----------------------------------------------
+
+def test_output_explicit_flag_wins(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAAGES_OUTPUT_DIR", str(tmp_path / "env"))
+    got = cli.resolve_output(str(tmp_path / "flag"), env="")
+    assert got == tmp_path / "flag"
+
+
+def test_output_env_var_second(tmp_path):
+    assert cli.resolve_output(None, env=str(tmp_path / "env")) == (
+        tmp_path / "env")
+
+
+def test_output_checkout_default(tmp_path, monkeypatch):
+    (tmp_path / "main.py").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    got = cli.resolve_output(None, env="", package_root=tmp_path)
+    assert got == tmp_path / "downloads"
+
+
+def test_output_installed_package_uses_cwd(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    package_root = tmp_path / "site-packages" / "meta_images"
+    got = cli.resolve_output(None, env="", package_root=package_root)
+    assert got == work / "downloads"
+    assert "site-packages" not in str(got)
