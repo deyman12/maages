@@ -6,8 +6,9 @@ import logging
 
 from curl_cffi.requests import AsyncSession
 
-from .core import limits
+from .core import limits, retries
 from .core.http import FETCH_ATTEMPTS
+from .core.retries import FetchFailure
 from .core.models import ImageRef, Post
 from .storage import (ext_for, filename_for, post_dir, resolve_within,
                       safe_slug, write_manifest)
@@ -25,8 +26,10 @@ def find_existing(directory, image: ImageRef):
     return None
 
 
-async def _fetch_bytes(session, semaphore, image: ImageRef, referer: str):
-    last_error = None
+async def _fetch_bytes(session, semaphore, image: ImageRef, referer: str,
+                       sleep=asyncio.sleep, rng=retries.random.random):
+    """Fetch one image bytes, or (None, None, FetchFailure)."""
+    last_failure = None
     for attempt in range(1, FETCH_ATTEMPTS + 1):
         try:
             async with semaphore:
@@ -34,28 +37,63 @@ async def _fetch_bytes(session, semaphore, image: ImageRef, referer: str):
                                          timeout=limits.TIMEOUT_SECONDS,
                                          max_redirects=limits.MAX_REDIRECTS,
                                          headers={"Referer": referer})
-            if resp.status_code != 200 or len(resp.content) <= 1024:
-                raise RuntimeError("status {}, {} bytes".format(
-                    resp.status_code, len(resp.content)))
-            declared = resp.headers.get("Content-Length", "")
-            if declared.isdigit() and int(declared) > limits.MAX_IMAGE_BYTES:
-                LOG.error("Image %s declares %s bytes over the %d-byte cap",
-                          image.image_id, declared, limits.MAX_IMAGE_BYTES)
-                return None, None
-            if len(resp.content) > limits.MAX_IMAGE_BYTES:
-                LOG.error("Image %s is %d bytes over the %d-byte cap",
-                          image.image_id, len(resp.content),
-                          limits.MAX_IMAGE_BYTES)
-                return None, None
-            content_type = resp.headers.get("Content-Type", "")
-            return resp.content, content_type
+        except retries.TRANSIENT_EXCEPTIONS as exc:
+            last_failure = FetchFailure("transient",
+                                        "{}: {}".format(type(exc).__name__,
+                                                        str(exc)[:120]),
+                                        attempt)
+            LOG.warning("Transient download error for %s (%s)",
+                        image.image_id, last_failure.reason)
+            if attempt < FETCH_ATTEMPTS:
+                await sleep(retries.backoff_seconds(attempt, rng))
+            continue
         except Exception as exc:
-            last_error = repr(exc)
-            LOG.warning("Download failed for %s (%s) — retrying",
-                        image.uri.split("?")[0][-40:], last_error)
+            LOG.error("Download error for %s: %r", image.image_id, exc)
+            return None, None, FetchFailure("unexpected",
+                                            "{}: {}".format(
+                                                type(exc).__name__,
+                                                str(exc)[:120]), attempt)
+
+        status = resp.status_code
+        if status in retries.TRANSIENT_STATUSES:
+            last_failure = FetchFailure("transient",
+                                        "status {}".format(status), attempt)
+            wait = (retries.retry_after_seconds(
+                resp.headers.get("Retry-After"))
+                    or retries.backoff_seconds(attempt, rng))
+            if attempt < FETCH_ATTEMPTS:
+                LOG.warning("Retryable %s for %s — waiting %.1fs", status,
+                            image.image_id, wait)
+                await sleep(wait)
+            continue
+        if status != 200:
+            LOG.error("Permanent status %s for image %s", status,
+                      image.image_id)
+            return None, None, FetchFailure("permanent",
+                                           "status {}".format(status), attempt)
+
+        declared = resp.headers.get("Content-Length", "")
+        if declared.isdigit() and int(declared) > limits.MAX_IMAGE_BYTES:
+            LOG.error("Image %s declares %s bytes over the %d-byte cap",
+                      image.image_id, declared, limits.MAX_IMAGE_BYTES)
+            return None, None, FetchFailure("limit", "declared size",
+                                            attempt)
+        content = resp.content
+        if len(content) > limits.MAX_IMAGE_BYTES:
+            LOG.error("Image %s is %d bytes over the %d-byte cap",
+                      image.image_id, len(content), limits.MAX_IMAGE_BYTES)
+            return None, None, FetchFailure("limit", "actual size", attempt)
+        if len(content) <= 1024:
+            LOG.error("Image %s payload is only %d bytes — invalid content",
+                      image.image_id, len(content))
+            return None, None, FetchFailure("payload", "empty/tiny body",
+                                            attempt)
+        return content, resp.headers.get("Content-Type", ""), None
     LOG.error("Giving up on image %s after %d attempts", image.image_id,
               FETCH_ATTEMPTS)
-    return None, None
+    return None, None, (last_failure or
+                        FetchFailure("transient", "no response",
+                                     FETCH_ATTEMPTS))
 
 
 async def _fetch_one(session, semaphore, image: ImageRef, directory, post):
@@ -66,8 +104,8 @@ async def _fetch_one(session, semaphore, image: ImageRef, directory, post):
                 "index": image.index, "bytes": existing.stat().st_size,
                 "width": image.width, "height": image.height,
                 "uri": image.uri, "skipped": True}
-    content, content_type = await _fetch_bytes(session, semaphore, image,
-                                               post.referer)
+    content, content_type, _failure = await _fetch_bytes(
+        session, semaphore, image, post.referer)
     if content is None:
         return None
     ext = ext_for(content_type, image.uri)
@@ -147,7 +185,7 @@ async def _collect_zip(post: Post, workers: int):
     total = 0
     slug = safe_slug(post)
     seen_names = set()
-    for image, (content, content_type) in zip(images, results):
+    for image, (content, content_type, _failure) in zip(images, results):
         if content is None:
             continue
         if total + len(content) > limits.MAX_TOTAL_BYTES:

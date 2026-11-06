@@ -96,7 +96,7 @@ def run_fetch(monkeypatch, resp):
 
 
 def test_declared_size_over_cap_fails_fast_without_retry(monkeypatch):
-    (content, _), session = run_fetch(
+    (content, _, _f), session = run_fetch(
         monkeypatch, FakeResp(b"z" * 2000,
                               declared=limits.MAX_IMAGE_BYTES + 1))
     assert content is None
@@ -105,12 +105,12 @@ def test_declared_size_over_cap_fails_fast_without_retry(monkeypatch):
 
 def test_actual_size_over_cap_rejected(monkeypatch):
     monkeypatch.setattr(limits, "MAX_IMAGE_BYTES", 1500)
-    (content, _), _session = run_fetch(monkeypatch, FakeResp(b"z" * 2000))
+    (content, _, _f), _session = run_fetch(monkeypatch, FakeResp(b"z" * 2000))
     assert content is None
 
 
 def test_fetch_passes_timeout_and_redirect_bounds(monkeypatch):
-    (content, _), session = run_fetch(monkeypatch, FakeResp(b"z" * 2000))
+    (content, _, _f), session = run_fetch(monkeypatch, FakeResp(b"z" * 2000))
     assert content == b"z" * 2000
     url, kw = session.calls[0]
     assert kw["timeout"] == limits.TIMEOUT_SECONDS
