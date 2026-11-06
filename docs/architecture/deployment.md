@@ -29,7 +29,7 @@ component.
 - Env vars: `MAAGES_CORS_ORIGINS` (comma-separated allowlist, default
   `*` for local dev; set explicitly in production), `MAAGES_WEB_DIST`
   (SPA directory), and the `MAAGES_MAX_*` / timeout resource bounds in
-  `src/meta_images/core/limits.py`.
+  `src/meta_images/config.py`.
 - The frontend never assumes the page origin is the backend: every API
   base candidate (saved setting, `VITE_API_BASE`, page origin, local
   dev default) must answer `GET /api/health` before use. If nothing

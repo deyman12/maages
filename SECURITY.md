@@ -5,7 +5,8 @@ untrusted input from the public internet: user-supplied post URLs,
 third-party HTML, CDN URLs handed to `/api/image` and the Cloudflare
 Worker relay, and archives assembled from all of that. Treat any way to
 make those paths fetch, write, or leak something they should not as a
-security bug.
+security bug. Where each boundary lives in the current layout is
+documented in [`docs/security/index.md`](docs/security/index.md).
 
 ## Supported versions
 
@@ -14,13 +15,14 @@ next tagged release; older tags are not backported.
 
 ## What counts as a vulnerability
 
-- SSRF or DNS-rebinding around `/api/image` (`src/meta_images/core/netguard.py`)
+- SSRF or DNS-rebinding around `/api/image` (`src/meta_images/infrastructure/http/netguard.py`)
   or the Worker relay — e.g. reaching loopback, link-local (169.254.*),
   private ranges, or non-allowlisted hosts.
 - Path traversal in filesystem output or ZIP entry names
-  (`storage.py`, `downloader.py`, `api/app.py`).
+  (`infrastructure/storage/`, `application/services/downloading.py`,
+  `interfaces/http/`).
 - Resource exhaustion: unbounded bytes, entries, redirects, or
-  concurrency despite `core/limits.py`.
+  concurrency despite `config.py`.
 - Parser-triggered writes of attacker-chosen identifiers
   (image ids, slugs, metadata fields).
 - Anything that turns the Worker's host allowlist into assumed

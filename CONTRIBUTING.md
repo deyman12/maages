@@ -45,8 +45,8 @@ local server and needs Playwright; it is not part of the offline suite.
   `reports/` scratch files — they belong to the gitignore list.
 - Keep the Python import package `meta_images` and the distribution
   name `meta-images` as they are; renaming is a separate migration.
-- New resource bounds belong in `src/meta_images/core/limits.py`,
-  network trust checks in `src/meta_images/core/netguard.py`.
+- New resource bounds belong in `src/meta_images/config.py`,
+  network trust checks in `src/meta_images/infrastructure/http/netguard.py`.
 
 ## Reporting bugs
 

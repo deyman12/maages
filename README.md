@@ -236,28 +236,24 @@ network.
 
 ```
 main.py                       entry point (CLI + --server)
-src/meta_images/
-├── core/                     shared extraction engine (CLI + web API)
-│   ├── validation.py         per-platform URL shape rules (mirrored in TS)
-│   ├── netguard.py           SSRF-safe CDN fetch for /api/image
-│   ├── limits.py             env-tunable resource bounds
-│   ├── retries.py            typed transient/permanent failure policy
-│   ├── facebook.py           story_fbid + media/set parsing
-│   ├── threads.py            thread JSON window parsing
-│   ├── pinterest.py          pin Relay-JSON extraction + originals URLs
-│   ├── instagram.py          embedded <script type="application/json"> walk
-│   ├── registry.py           platform detection + dispatch
-│   ├── http.py               curl_cffi session, retries, de-escape
-│   └── models.py             Post / ImageRef dataclasses
-├── services.py               application use-cases shared by CLI + API
-├── cli.py                    argparse + terminal presentation
-├── api/                      FastAPI: app.py (factory/config) · routes.py
-│                             (/api/parse, /api/zip, /api/image, /api/health)
-│                             · schemas.py (request contracts)
-├── downloader.py             asyncio parallel downloads, resume, md5 dedup
-└── storage.py                layout, naming, Content-Type map, manifest
-web/                          React SPA (Vite + Tailwind)
-tests/                        offline unit + fixture tests
+src/meta_images/              layered per docs/architecture/overview.md
+├── domain/                   pure core: enums, exceptions, models/ (Post,
+│                             ImageRef), contracts/ (URL shape rules —
+│                             mirrored in TS — + Extractor protocol)
+├── application/              use-cases shared by CLI + web API:
+│   ├── services/             extraction, archive, downloading
+│   └── dto/                  wire shapes (camelCase)
+├── infrastructure/           http/ (session, netguard SSRF, retries,
+│                             fetch), extractors/platforms/ (facebook,
+│                             threads, instagram, pinterest + registry),
+│                             storage/ (paths, manifest), archives/ (zip)
+├── interfaces/               cli/ (argparse + terminal) and http/
+│                             (FastAPI app, /api/parse, /api/zip,
+│                             /api/image, /api/health, schemas, routes)
+└── config.py                 env-tunable resource bounds + app config
+web/                          React SPA (Vite + Tailwind) — app/,
+                              features/, components/, services/, lib/
+tests/                        unit/ · integration/ · contract/ · fixtures/
 ```
 
 ## Development
@@ -294,8 +290,9 @@ naming scheme and non-trivial size. Run it after `python main.py --server`.
 | Instagram| `instagram.com/p/<code>/`, `instagram.com/reel(s)/<code>/` | profile pages |
 | Pinterest| `pinterest.<tld>/pin/<id>/` (any ccTLD/subdomain), `pin.it/<code>` | profile/board pages, bare domain |
 
-Validation lives in `src/meta_images/core/validation.py` and its TS mirror
-`web/src/lib/validate.ts` — keep both in sync.
+Validation lives in `src/meta_images/domain/contracts/url_validation.py`
+and its TS mirror `web/src/services/validate.ts` — keep both in sync
+(`tests/fixtures/url_cases.json` is the shared contract corpus).
 
 ## Versioning
 

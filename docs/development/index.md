@@ -22,12 +22,12 @@
 |------|---------|-------|
 | Python lint | `ruff check src tests main.py` | E,W,F,I,UP,B,C4,SIM,RET @ 100 cols |
 | Python format | `ruff format --check src tests main.py` | repo was normalized once (P3.1) |
-| Types | `mypy` | strict on models/validation/extractor/services; legacy modules excluded per-module in `pyproject.toml` — convert one at a time, never widen the exclusion |
+| Types | `mypy` | strict on the domain + application core (8 files listed in `pyproject.toml`); legacy modules excluded per-module — convert one at a time, never widen the exclusion |
 | Compile | `python -m compileall -q src main.py` | |
 | Tests | `python -m pytest tests/ -q` | 176 offline cases, no network |
 | Package | `python -m build` | wheel + sdist must build |
 | Frontend | `npm run typecheck && npm run build` (in `web/`) | build is typecheck-gated |
-| Contract | `npm run test:parity` | same `tests/fixtures/url_cases.json` corpus as `tests/test_url_parity.py` — change one validator side, update the corpus deliberately |
+| Contract | `npm run test:parity` | same `tests/fixtures/url_cases.json` corpus as `tests/contract/test_url_parity.py` — change one validator side, update the corpus deliberately |
 | ZIP / Worker | `npm run test:zip`, `npm run test:worker` | deterministic, no browser |
 | JS parsers | `node --experimental-strip-types web/scripts/validate.mjs reports/fixtures` | needs the gitignored local fixture dir |
 
@@ -42,8 +42,8 @@ considered done.
 - Tests must not need the network; parsers run against tracked
   fixtures (`tests/fixtures/`). Missing fixtures fail — never skip.
 - Upstream pages are flaky (shell pages, signed URLs expiring):
-  transient failures are handled by `core/retries.py`, not by making
-  tests live-dependent.
+  transient failures are handled by `infrastructure/http/retries.py`,
+  not by making tests live-dependent.
 
 ## Workflow conventions
 
@@ -57,6 +57,8 @@ considered done.
   nothing publishes automatically.
 - Never commit cookies, tokens, real personal post data, or
   machine-specific paths; sanitize new fixtures.
-- See `docs/architecture/overview.md` for where code belongs and
-  `docs/architecture/deployment.md` for the three independently
-  deployable edges.
+- See `docs/architecture/overview.md` for where code belongs,
+  `docs/security/index.md` for the trust boundaries,
+  `docs/release/index.md` for the tag → validate → opt-in publish
+  flow, and `docs/architecture/deployment.md` for the three
+  independently deployable edges.
