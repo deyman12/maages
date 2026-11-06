@@ -77,9 +77,13 @@ reimplement these workflows.
 
 ## Cross-language contract
 
-Python (`core/validation.py`) and TypeScript (`web/src/lib/validate.ts`)
-both classify and validate post URLs, intentionally, for their own
-environments. Shared sanitized fixture cases pin equivalent behavior on
-both sides so fixes to one cannot silently drift from the other (P2.8;
-drift-protection details and any intentional browser-CORS differences are
-documented there).
+Python (`core/validation.py` + `core/registry.detect_platform`) and
+TypeScript (`web/src/lib/validate.ts`) both classify and validate post
+URLs, intentionally, for their own environments. The shared sanitized
+corpus `tests/fixtures/url_cases.json` is executed by both
+`tests/test_url_parity.py` (pytest) and `web/scripts/test-parity.mjs`
+(`npm run test:parity` — same file, same cases), so a shape-rule fix on
+one side cannot silently drift from the other. Deliberately **outside**
+the contract: Python raises `ValueError` with curated message text while
+TypeScript returns a `{valid, reason}` record — the *wording* of client
+errors differs by design; only `valid` + `platform` are pinned.

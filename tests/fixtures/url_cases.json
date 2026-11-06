@@ -1,0 +1,265 @@
+{
+ "_comment": "Shared Python<->TS URL-validation contract fixture (P2.8). Synthetic IDs only. Both implementations must classify every case identically (valid + platform); wording of error messages is NOT part of the contract. tests/test_url_parity.py and web/scripts/test-parity.mjs run this same file.",
+ "cases": [
+  {
+   "url": "https://www.threads.com/share/AbC123",
+   "platform": "threads",
+   "valid": true
+  },
+  {
+   "url": "https://www.threads.com/share/Ab_-12",
+   "platform": "threads",
+   "valid": true
+  },
+  {
+   "url": "https://www.threads.com/@user/post/AbC123",
+   "platform": "threads",
+   "valid": true
+  },
+  {
+   "url": "https://www.threads.com/@user/post/AbC123/",
+   "platform": "threads",
+   "valid": true
+  },
+  {
+   "url": "https://www.threads.com/@user.post1/post/AbC123",
+   "platform": "threads",
+   "valid": true
+  },
+  {
+   "url": "https://www.threads.com/@user/post/AbC123?x=1",
+   "platform": "threads",
+   "valid": true
+  },
+  {
+   "url": "https://threads.com/share/AbC123",
+   "platform": "threads",
+   "valid": true
+  },
+  {
+   "url": "https://m.threads.com/share/AbC123",
+   "platform": "threads",
+   "valid": true
+  },
+  {
+   "url": "https://www.threads.com/adbadbasdsa",
+   "platform": "threads",
+   "valid": false
+  },
+  {
+   "url": "https://www.threads.com/post/AbC123",
+   "platform": "threads",
+   "valid": false
+  },
+  {
+   "url": "https://www.threads.net/share/AbC123",
+   "platform": null,
+   "valid": false
+  },
+  {
+   "url": "https://www.instagram.com/p/AbC123/",
+   "platform": "instagram",
+   "valid": true
+  },
+  {
+   "url": "https://instagram.com/p/AbC123",
+   "platform": "instagram",
+   "valid": true
+  },
+  {
+   "url": "https://www.instagram.com/reel/AbC123/",
+   "platform": "instagram",
+   "valid": true
+  },
+  {
+   "url": "https://www.instagram.com/reels/AbC123/",
+   "platform": "instagram",
+   "valid": true
+  },
+  {
+   "url": "https://www.instagram.com/p/AbC123?igshid=1",
+   "platform": "instagram",
+   "valid": true
+  },
+  {
+   "url": "https://www.instagram.com/stories/user/123/",
+   "platform": "instagram",
+   "valid": false
+  },
+  {
+   "url": "https://www.instagram.com/accounts/login/",
+   "platform": "instagram",
+   "valid": false
+  },
+  {
+   "url": "https://www.instagram.com/p/AbC123#frag",
+   "platform": "instagram",
+   "valid": false
+  },
+  {
+   "url": "https://www.facebook.com/share/p/AbC123/",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://web.facebook.com/share/p/Sy1234567890ab/",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.facebook.com/share/photo/AbC123/",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.facebook.com/photo.php?fbid=123",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.facebook.com/some.user/posts/pfbidXYZ123",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.facebook.com/some.user/photos/a.123/123456",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.facebook.com/story.php?story_fbid=123&id=456",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.facebook.com/media/set/?set=pcb.123456789012345678",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://fb.me/AbC-123",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.fb.me/AbC",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://m.facebook.com/share/p/AbC123/",
+   "platform": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.facebook.com/groups/123456",
+   "platform": "facebook",
+   "valid": false
+  },
+  {
+   "url": "https://www.facebook.com/search/top?q=x",
+   "platform": "facebook",
+   "valid": false
+  },
+  {
+   "url": "https://www.facebook.com//posts/123",
+   "platform": "facebook",
+   "valid": false
+  },
+  {
+   "url": "https://www.facebook.com/share/AbC123",
+   "platform": "facebook",
+   "valid": false
+  },
+  {
+   "url": "https://www.pinterest.com/pin/123456789012345678/",
+   "platform": "pinterest",
+   "valid": true
+  },
+  {
+   "url": "https://id.pinterest.com/pin/123456789012345678/",
+   "platform": "pinterest",
+   "valid": true
+  },
+  {
+   "url": "https://pinterest.com/pin/1234/",
+   "platform": "pinterest",
+   "valid": true
+  },
+  {
+   "url": "https://www.pinterest.com/user-name/pin/1234567890/",
+   "platform": "pinterest",
+   "valid": false
+  },
+  {
+   "url": "https://pin.it/AbC12xy",
+   "platform": "pinterest",
+   "valid": true
+  },
+  {
+   "url": "https://pin.it/AbC12xy/",
+   "platform": "pinterest",
+   "valid": true
+  },
+  {
+   "url": "https://www.pinterest.com/pin/abc/",
+   "platform": "pinterest",
+   "valid": false
+  },
+  {
+   "url": "https://www.pinterest.de/pin/123456/",
+   "platform": "pinterest",
+   "valid": true
+  },
+  {
+   "url": "https://example.com/pin/123",
+   "platform": null,
+   "valid": false
+  },
+  {
+   "url": "http://www.pinterest.com/pin/123456/",
+   "platform": "pinterest",
+   "valid": true
+  },
+  {
+   "url": "https://www.tiktok.com/@user/video/123",
+   "platform": null,
+   "valid": false
+  },
+  {
+   "url": "https://example.com/threads.com/x",
+   "platform": "threads",
+   "valid": false
+  },
+  {
+   "url": "not-a-url",
+   "platform": null,
+   "valid": false
+  },
+  {
+   "url": "https://",
+   "platform": null,
+   "valid": false
+  },
+  {
+   "url": "https://www.threads.com/adbadbasdsa",
+   "forced": "threads",
+   "valid": false
+  },
+  {
+   "url": "https://fb.me/AbC-123",
+   "forced": "facebook",
+   "valid": true
+  },
+  {
+   "url": "https://www.instagram.com/p/AbC123/",
+   "forced": "pinterest",
+   "valid": false
+  },
+  {
+   "url": "https://pin.it/AbC12xy",
+   "forced": "instagram",
+   "valid": false
+  }
+ ]
+}
