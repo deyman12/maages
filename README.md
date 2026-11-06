@@ -62,6 +62,10 @@ python main.py --server                                       # web UI
 Then open **http://127.0.0.1:8765** — the backend and the UI are served from
 one process, same-origin, so CORS never gets involved.
 
+CLI-only? `pip install curl_cffi` is all the extractor needs; `fastapi` and
+`uvicorn` are optional (`pip install ".[server]"` / the `meta-images[server]`
+extra) and only imported when `--server` runs.
+
 ## CLI usage
 
 ```bash

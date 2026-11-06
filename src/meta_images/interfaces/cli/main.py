@@ -126,7 +126,8 @@ def run_server(host: str, port: int) -> int:
         import uvicorn
     except ImportError:
         LOG.error("Web server needs uvicorn and fastapi. Install them with:")
-        LOG.error("    pip install -r requirements.txt")
+        LOG.error('    pip install "meta-images[server]"')
+        LOG.error("or, from a checkout:    pip install -r requirements.txt")
         return 2
     from meta_images.interfaces.http.app import create_app
 

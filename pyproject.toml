@@ -11,6 +11,12 @@ authors = [{ name = "motebaya" }]
 requires-python = ">=3.10"
 dependencies = [
     "curl_cffi>=0.7",
+]
+
+[project.optional-dependencies]
+# §2 constraint: CLI-only installs must not pull server-only packages.
+# --server (and the HTTP interface tests) need these: pip install "meta-images[server]".
+server = [
     "fastapi>=0.110",
     "uvicorn>=0.27",
 ]

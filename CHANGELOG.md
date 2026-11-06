@@ -2,6 +2,26 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Changed
+- **Packaging:** `fastapi`/`uvicorn` moved from hard dependencies to the
+  optional `[server]` extra — CLI-only installs need only `curl_cffi`
+  (the server stack was already imported lazily). From a checkout the
+  quick-start (`pip install -r requirements.txt`) still covers both;
+  `--server` without the extra now exits with an install hint instead
+  of serving nothing. See ADR-0005.
+### Added
+- **CI/release gates:** dependency vulnerability audits — `pip-audit`
+  over the runtime requirements and `npm audit --audit-level=high`
+  over the frontend lockfile (both verified clean locally).
+### Internal
+- Source tree, tests, frontend and docs re-laid to the documented
+  target architecture (`domain/ application/ infrastructure/
+  interfaces/`; `tests/{unit,integration,contract}`;
+  `web/src/{app,features,services,components,types,lib}`;
+  `docs/{security,release,architecture/adr}`) — behavior-preserving,
+  no import-namespace or API changes.
+
 ## [0.8.0] - 2026-11-05
 ### Added
 - **Pinterest platform support** — anonymous extraction of every image from

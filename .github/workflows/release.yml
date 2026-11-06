@@ -58,6 +58,7 @@ jobs:
           ruff format --check src tests main.py
           mypy
           python -m pytest tests/ -q
+          python -m pip_audit -r requirements.txt
           python -m build --outdir dist .
 
       - uses: actions/setup-node@v4
@@ -69,6 +70,7 @@ jobs:
         working-directory: web
         run: |
           npm ci
+          npm audit --audit-level=high
           npm run typecheck
           npm run build
           npm run test:parity

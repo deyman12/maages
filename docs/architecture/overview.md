@@ -5,7 +5,7 @@ The package layout follows the target architecture in `task.md` §2
 (domain / application / infrastructure / interfaces + `config.py`);
 each module lives where its responsibility is, not to fill a diagram —
 the layout commit (4476b56) moved code with behavior-preserving imports
-only (176 offline tests unchanged).
+only (the then-176 offline tests passed unchanged).
 
 ```text
 src/meta_images/

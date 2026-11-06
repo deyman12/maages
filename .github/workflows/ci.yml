@@ -43,6 +43,8 @@ jobs:
         run: python -m compileall -q src main.py
       - name: Tests (offline, deterministic)
         run: python -m pytest tests/ -q
+      - name: Dependency vulnerability audit (P3.3)
+        run: python -m pip_audit -r requirements.txt
       - name: Build wheel + sdist
         run: python -m build --outdir dist .
 
@@ -58,6 +60,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - name: Dependency vulnerability audit (P3.3)
+        run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run build
       - name: Contract parity (shared corpus with Python side)

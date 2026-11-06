@@ -4,7 +4,7 @@
 
 - Python 3.10+ (the packaging floor; CI also runs 3.12), Node 22+.
 - Install: `pip install -r requirements-dev.txt` (runtime + pytest,
-  ruff, mypy, build — the exact set CI uses).
+  ruff, mypy, build, pip-audit — the exact set CI uses).
 - Frontend: `npm --prefix web ci` (never `npm install` for
   reproducibility; `web/package-lock.json` is the source of truth).
 
@@ -24,7 +24,8 @@
 | Python format | `ruff format --check src tests main.py` | repo was normalized once (P3.1) |
 | Types | `mypy` | strict on the domain + application core (8 files listed in `pyproject.toml`); legacy modules excluded per-module — convert one at a time, never widen the exclusion |
 | Compile | `python -m compileall -q src main.py` | |
-| Tests | `python -m pytest tests/ -q` | 176 offline cases, no network |
+| Tests | `python -m pytest tests/ -q` | 177 offline cases, no network (HTTP tests need the `server` extra: `pip install ".[server]"` — `requirements-dev.txt` includes it) |
+| Dependency audit | `python -m pip_audit -r requirements.txt` + `npm --prefix web audit --audit-level=high` | vulnerability gates (P3.3); verified 0 findings locally 2026-11-06 |
 | Package | `python -m build` | wheel + sdist must build |
 | Frontend | `npm run typecheck && npm run build` (in `web/`) | build is typecheck-gated |
 | Contract | `npm run test:parity` | same `tests/fixtures/url_cases.json` corpus as `tests/contract/test_url_parity.py` — change one validator side, update the corpus deliberately |

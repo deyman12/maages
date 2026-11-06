@@ -14,10 +14,15 @@ MIT attribution to motebaya must persist.
   distribution; `--server` serves `web/dist` from a checkout or the
   path in `MAAGES_WEB_DIST`. Without a dist directory the root route
   serves a JSON hint instead.
-- CLI-only installs work from the same wheel; fastapi/uvicorn are
-  imported lazily so the extraction path needs only curl_cffi at
-  runtime (server deps are declared for now — acceptable for a local
-  tool; revisit if CLI install weight becomes a real complaint).
+- CLI-only installs work from the same wheel without server-only
+  dependencies (§2 packaging constraint): `curl_cffi` is the sole
+  runtime requirement; `fastapi`/`uvicorn` moved to the optional
+  `[server]` extra (`pip install "meta-images[server]"`). The server
+  stack was already imported lazily inside `run_server`, so the
+  extraction path provably needs nothing else. `requirements.txt`
+  keeps all three for the from-checkout quick start, where the web UI
+  is the default flow; dev/CI installs stay covered via
+  `requirements-dev.txt`.
 - `web/package.json` is `"private": true` — an internal package whose
   version tracks the app version by policy (release workflow checks
   all three manifests against the tag).

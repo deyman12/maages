@@ -1,10 +1,24 @@
 """P1.1 + CLI regression: argument behavior and URL collection."""
 
+import sys
+
 import pytest
 
 from meta_images import config
 from meta_images.application.services import archive, downloading
-from meta_images.interfaces.cli.main import build_parser, collect_urls, resolve_output
+from meta_images.interfaces.cli.main import (
+    build_parser,
+    collect_urls,
+    resolve_output,
+    run_server,
+)
+
+
+def test_run_server_without_extra_is_controlled(monkeypatch, caplog):
+    """§2 CLI-only rule: --server fails with guidance, never a traceback."""
+    monkeypatch.setitem(sys.modules, "uvicorn", None)
+    assert run_server("127.0.0.1", 8765) == 2
+    assert "meta-images[server]" in caplog.text
 
 
 def parse(argv):
