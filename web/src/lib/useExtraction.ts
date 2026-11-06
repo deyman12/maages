@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { createEngine } from "./engine";
+import { errorMessage } from "./errors";
 import { classifyUrl } from "./validate";
 import type { UrlClassification } from "./validate";
 import type { PlatProgress, Platform, Post, ProgressState } from "./types";
@@ -82,8 +83,8 @@ export function useExtraction(deps: ExtractionDeps) {
         setError("None of the posts could be parsed — see cards below.");
       }
       setProg((p) => (p ? { ...p, phase: "done", finishedAt: Date.now(), current: null } : p));
-    } catch (err: any) {
-      setError(String(err?.message || err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
       setProg(null);
     } finally { setBusy(""); }
   }

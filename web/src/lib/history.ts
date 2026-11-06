@@ -9,12 +9,16 @@ export interface HistoryEntry {
 const HISTORY_KEY = "mi.history";
 const MAX_ENTRIES = 500;
 
+function isEntry(e: unknown): e is HistoryEntry {
+  return typeof e === "object" && e !== null &&
+    typeof (e as HistoryEntry).url === "string" &&
+    typeof (e as HistoryEntry).ts === "number";
+}
+
 export function listHistory(): HistoryEntry[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-    return Array.isArray(raw)
-      ? raw.filter((e: any) => e && typeof e.url === "string" && typeof e.ts === "number")
-      : [];
+    const raw: unknown = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter(isEntry) : [];
   } catch {
     return [];
   }

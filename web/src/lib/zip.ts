@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { errorMessage } from "./errors";
 import type { ImageRef, Post } from "./types";
 
 // ZIP packaging for relay mode (server mode packages on the backend).
@@ -86,10 +87,10 @@ export async function buildZip(
                                                  extFromContentType(blob.type))),
                         blob);
             done += 1;
-          } catch (err: any) {
+          } catch (err: unknown) {
             failures.push({ post: post.postId, imageId: image.id,
                             index: image.index,
-                            reason: String(err?.message || err) });
+                            reason: errorMessage(err) });
           }
         }
         onProgress?.(done + failures.length, total);

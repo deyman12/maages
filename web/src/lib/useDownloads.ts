@@ -1,6 +1,7 @@
 // ZIP download workflow: packs the current selection (or an explicit
 // list), saves the blob, and surfaces partial-failure / cancel results.
 
+import { errorMessage } from "./errors";
 import { saveBlob } from "./zip";
 import type { Engine, Platform } from "./types";
 
@@ -29,8 +30,8 @@ export function useDownloads(deps: DownloadDeps) {
       if (failed > 0) {
         setError(`ZIP incomplete — ${failed} image(s) could not be fetched.`);
       }
-    } catch (err: any) {
-      setError(String(err?.message || err));
+    } catch (err: unknown) {
+      setError(errorMessage(err));
     } finally { setBusy(""); }
   }
 

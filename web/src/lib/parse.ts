@@ -1,8 +1,33 @@
 // Platform detection + pure HTML/JSON extraction — mirrors the Python core
 // in src/meta_images/core/. All parse*() functions are pure (text -> data),
 // so they run offline against saved fixtures (scripts/validate.mjs).
+//
+// Scraped page JSON is treated as unknown and read through the small
+// guarded accessors below (P2.7); nothing trusts a field's type.
 
 import type { ImageRef, Platform } from "./types";
+
+type JsonObj = Record<string, unknown>;
+
+const isJsonObj = (v: unknown): v is JsonObj =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const asArr = (v: unknown): unknown[] | null =>
+  Array.isArray(v) ? v : null;
+const asStr = (v: unknown): string | null =>
+  typeof v === "string" ? v : null;
+const asNum = (v: unknown): number | null =>
+  typeof v === "number" ? v : null;
+
+// Property-path reader: get(node, "image_versions2", "candidates", 0, "url")
+function get(v: unknown, ...path: (string | number)[]): unknown {
+  let cur: unknown = v;
+  for (const k of path) {
+    if (Array.isArray(cur) && typeof k === "number") cur = cur[k];
+    else if (isJsonObj(cur)) cur = cur[k];
+    else return undefined;
+  }
+  return cur;
+}
 
 export function deescape(text: string): string {
   return text.replaceAll("\\/", "/").replaceAll('\\"', '"');
@@ -24,7 +49,7 @@ function num(text: string, re: RegExp): number | null {
 }
 
 // Balanced-bracket JSON array extraction starting at/after `key`.
-export function extractJsonArray(text: string, key: string, fromIndex = 0): any[] | null {
+export function extractJsonArray(text: string, key: string, fromIndex = 0): unknown[] | null {
   const idx = text.indexOf(key, fromIndex);
   if (idx < 0) return null;
   const start = text[idx + key.length - 1] === "["
@@ -41,14 +66,22 @@ export function extractJsonArray(text: string, key: string, fromIndex = 0): any[
     else if (c === "[") depth++;
     else if (c === "]") { depth--; if (!depth) break; }
   }
-  try { return JSON.parse(text.slice(start, i + 1)); } catch { return null; }
+  try {
+    const parsed: unknown = JSON.parse(text.slice(start, i + 1));
+    return Array.isArray(parsed) ? parsed : null;
+  } catch { return null; }
 }
 
-function pickBest(candidates: any[]): { width: number; height: number; url: string } | null {
-  let best: any = null;
-  for (const c of candidates || []) {
-    if (!c.url || !c.width) continue;
-    if (!best || c.width * c.height > best.width * best.height) best = c;
+interface Candidate { width: number; height: number; url: string; }
+
+function pickBest(candidates: unknown): Candidate | null {
+  let best: Candidate | null = null;
+  for (const raw of asArr(candidates) || []) {
+    const url = asStr(get(raw, "url"));
+    const width = asNum(get(raw, "width"));
+    if (!url || !width) continue;
+    const cand: Candidate = { width, height: asNum(get(raw, "height")) ?? 0, url };
+    if (!best || cand.width * cand.height > best.width * best.height) best = cand;
   }
   return best;
 }
@@ -83,8 +116,8 @@ export function parseFacebookMeta(postUrl: string, pageText: string) {
   const full = text.match(FB_STORY_TEXT_RE);
   if (full) {
     try {
-      const parsed = JSON.parse(`"${full[1]}"`);
-      if (parsed) caption = parsed;
+      const parsed: unknown = JSON.parse(`"${full[1]}"`);
+      if (parsed) caption = String(parsed);
     } catch { /* keep og fallback */ }
   }
   return {
@@ -128,7 +161,7 @@ export function parseThreadsPost(pageText: string) {
   }
 
   const carousel = extractJsonArray(win, '"carousel_media":[');
-  const items: any[] = carousel || [];
+  const items: unknown[] = carousel || [];
   if (!carousel) {
     const ivIdx = win.indexOf('"image_versions2"');
     if (ivIdx >= 0) {
@@ -137,10 +170,10 @@ export function parseThreadsPost(pageText: string) {
     }
   }
   out.images = items.map((item, i) => {
-    const cands = item.image_versions2?.candidates || item.candidates;
+    const cands = get(item, "image_versions2", "candidates") || get(item, "candidates");
     const best = pickBest(cands);
     if (!best) return null;
-    const id = String(item.pk || item.code ||
+    const id = String(get(item, "pk") || get(item, "code") ||
       best.url.match(/\/v\/([^/?]+)/)?.[1]?.replace(/[^\w.-]+/g, "_") ||
       `image${i + 1}`);
     return { id, index: i + 1, width: best.width, height: best.height, uri: best.url };
@@ -155,17 +188,18 @@ export function parseThreadsPost(pageText: string) {
 
 const IG_SCRIPT_RE = /<script[^>]+type="application\/json"[^>]*>([\s\S]*?)<\/script>/g;
 
-function findInstagramMedia(obj: any): any {
-  const stack: any[] = [obj];
+function findInstagramMedia(root: unknown): JsonObj | null {
+  const stack: unknown[] = [root];
   while (stack.length) {
     const node = stack.pop();
     if (Array.isArray(node)) { stack.push(...node); continue; }
-    if (node && typeof node === "object") {
-      if (("carousel_media" in node || "image_versions2" in node)
-        && (String(node.__typename || "").endsWith("Media") || "code" in node)) {
-        return node;
+    const o = isJsonObj(node) ? node : null;
+    if (o) {
+      if (("carousel_media" in o || "image_versions2" in o)
+        && (String(o.__typename || "").endsWith("Media") || "code" in o)) {
+        return o;
       }
-      stack.push(...Object.values(node));
+      stack.push(...Object.values(o));
     }
   }
   return null;
@@ -179,7 +213,7 @@ export function parseInstagramPost(pageText: string, postUrl = "") {
     avatarUrl: null as string | null, images: [] as ImageRef[],
     warning: null as string | null };
 
-  let media: any = null;
+  let media: JsonObj | null = null;
   for (const m of pageText.matchAll(IG_SCRIPT_RE)) {
     if (!m[1].includes("image_versions2")) continue;
     try { media = findInstagramMedia(JSON.parse(m[1])); } catch { continue; }
@@ -187,20 +221,21 @@ export function parseInstagramPost(pageText: string, postUrl = "") {
   }
 
   if (media) {
-    const user = media.user || {};
-    out.author = user.username || media.username || out.author;
-    out.postId = media.code || out.postId;
-    out.caption = media.caption?.text || null;
-    out.likes = media.like_count ?? null;
-    out.comments = media.comment_count ?? null;
-    out.avatarUrl = user.profile_pic_url || media.profile_picture_url || null;
-    const items: any[] = media.carousel_media || [media];
-    out.images = items.map((item, i) => {
-      const url = item.image_versions2?.candidates?.[0]?.url;
+    const m = media; // const for closure narrowing
+    out.author = asStr(get(m, "user", "username")) || asStr(m.username) || out.author;
+    out.postId = asStr(m.code) || out.postId;
+    out.caption = asStr(get(m, "caption", "text")) || null;
+    out.likes = asNum(m.like_count);
+    out.comments = asNum(m.comment_count);
+    out.avatarUrl = asStr(get(m, "user", "profile_pic_url"))
+      || asStr(m.profile_picture_url) || null;
+    const items: unknown[] = asArr(m.carousel_media) || [m];
+    out.images = items.map((raw, i) => {
+      const url = asStr(get(raw, "image_versions2", "candidates", 0, "url"));
       if (!url) return null;
-      const id = String(item.pk || item.code || media.code || `image${i + 1}`);
-      return { id, index: i + 1, width: item.original_width || 0,
-        height: item.original_height || 0, uri: url };
+      const id = String(get(raw, "pk") || get(raw, "code") || m.code || `image${i + 1}`);
+      return { id, index: i + 1, width: asNum(get(raw, "original_width")) ?? 0,
+        height: asNum(get(raw, "original_height")) ?? 0, uri: url };
     }).filter(Boolean) as ImageRef[];
   }
   if (!out.images.length) {
@@ -229,16 +264,17 @@ const PINTEREST_RELAY_RE =
   /<script data-relay-completed-request="true"[^>]*>([\s\S]*?)<\/script>/g;
 const PIN_ID_RE = /pinterest\.[a-z.]+\/pin\/(?:[^/?#]+\/)?(\d+)/i;
 
-function findPinterestPin(node: any, depth = 0): any {
+function findPinterestPin(node: unknown, depth = 0): JsonObj | null {
   if (depth > 12) return null;
   if (Array.isArray(node)) {
     for (const v of node) { const f = findPinterestPin(v, depth + 1); if (f) return f; }
     return null;
   }
-  if (node && typeof node === "object") {
-    if (node.__typename === "Pin"
-      && ("images_orig" in node || "carouselData" in node)) return node;
-    for (const v of Object.values(node)) {
+  const o = isJsonObj(node) ? node : null;
+  if (o) {
+    if (o.__typename === "Pin"
+      && ("images_orig" in o || "carouselData" in o)) return o;
+    for (const v of Object.values(o)) {
       const f = findPinterestPin(v, depth + 1);
       if (f) return f;
     }
@@ -246,11 +282,11 @@ function findPinterestPin(node: any, depth = 0): any {
   return null;
 }
 
-function pinterestPinFromHtml(pageText: string): any {
+function pinterestPinFromHtml(pageText: string): JsonObj | null {
   for (const m of pageText.matchAll(PINTEREST_RELAY_RE)) {
     const payload = m[1].trim().match(/\("([^"]*)",\s*(\{[\s\S]*\})\);?\s*$/);
     if (!payload) continue;
-    let data: any;
+    let data: unknown;
     try { data = JSON.parse(payload[2]); } catch { continue; }
     const pin = findPinterestPin(data);
     if (pin) return pin;
@@ -269,23 +305,25 @@ export function parsePinterestPin(pageText: string, postUrl = "", canonical = ""
   const pin = pinterestPinFromHtml(pageText);
   if (pin) {
     out.postId = urlId || out.postId;
-    const boardSegs = String(pin.board?.url || "").split("/").filter(Boolean);
+    const boardSegs = String(get(pin, "board", "url") || "").split("/").filter(Boolean);
     if (boardSegs.length) out.author = boardSegs[0];
-    out.caption = pin.description || pin.title || null;
-    out.shares = pin.repinCount ?? null;
+    out.caption = asStr(pin.description) || asStr(pin.title) || null;
+    out.shares = asNum(pin.repinCount);
     const sigs: string[] = [];
-    const push = (s?: string) => { if (s && !sigs.includes(s)) sigs.push(s); };
-    for (const slot of pin.carouselData?.carouselSlots || []) push(slot.imageSignature);
-    push(pin.imageSignature);
+    const push = (s: string | null | undefined) => { if (s && !sigs.includes(s)) sigs.push(s); };
+    for (const slot of asArr(get(pin, "carouselData", "carouselSlots")) || [])
+      push(asStr(get(slot, "imageSignature")));
+    push(asStr(pin.imageSignature));
     out.images = sigs.map((sig, i) => ({
       id: sig, index: i + 1, width: null, height: null,
       uri: `https://i.pinimg.com/originals/${sig.slice(0, 2)}/${sig.slice(2, 4)}/${sig.slice(4, 6)}/${sig}.jpg`,
     }));
-    if (!out.images.length && pin.images_orig?.url) {
+    const origUrl = asStr(get(pin, "images_orig", "url"));
+    if (!out.images.length && origUrl) {
       out.images = [{ id: String(pin.imageSignature || "image"), index: 1,
-        width: null, height: null, uri: pin.images_orig.url }];
+        width: null, height: null, uri: origUrl }];
     }
-    if (pin.isVideo) out.warning = "Video pin — only the cover image is available.";
+    if (get(pin, "isVideo")) out.warning = "Video pin — only the cover image is available.";
   }
   if (!out.images.length) {
     const og = metaContent(pageText, "og:image");

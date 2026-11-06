@@ -8,12 +8,72 @@ import {
   parseThreadsPost, parseInstagramPost, parsePinterestPin, facebookSetUrl,
 } from "./parse";
 import { classifyUrl, detectPlatform } from "./validate";
+import { errorMessage } from "./errors";
 import type {
   Engine, ImageRef, ParseResult, Platform, Post, ZipResult,
+  ServerImageDto, ServerPostDto, ServerErrorDto,
 } from "./types";
 
 const SERVER_KEY = "mi.serverBase";
 const RELAY_KEY = "mi.relay";
+
+// ---------- runtime validation for untrusted server payloads (P2.7) ----------
+// Wire shapes are declared in types.ts (ServerParseDto); these readers turn
+// unknown JSON into those DTOs, degrading junk to defaults instead of
+// trusting it. The ServerErrorDto branch is what PostCard's error path shows.
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null;
+const str = (v: unknown): string | null => typeof v === "string" ? v : null;
+const num = (v: unknown): number | null => typeof v === "number" ? v : null;
+
+const POST_PLATFORMS: readonly string[] =
+  ["facebook", "threads", "instagram", "pinterest", "unknown"];
+
+function readServerImage(raw: unknown): ServerImageDto {
+  const o = isObj(raw) ? raw : {};
+  return {
+    id: str(o.id) ?? "", index: num(o.index) ?? 0,
+    width: num(o.width), height: num(o.height),
+    uri: str(o.uri) ?? "",
+  };
+}
+
+function readServerPost(raw: unknown): ServerPostDto | ServerErrorDto {
+  const p = isObj(raw) ? raw : {};
+  const error = str(p.error);
+  if (error !== null) return { url: str(p.url) ?? "", error };
+  return {
+    platform: str(p.platform) ?? "unknown",
+    sourceUrl: str(p.sourceUrl) ?? str(p.url) ?? "",
+    canonicalUrl: str(p.canonicalUrl) ?? "",
+    author: str(p.author) ?? "unknown",
+    postId: str(p.postId) ?? "unknown",
+    caption: str(p.caption), avatarUrl: str(p.avatarUrl),
+    likes: num(p.likes), comments: num(p.comments), shares: num(p.shares),
+    warning: str(p.warning),
+    images: Array.isArray(p.images) ? p.images.map(readServerImage) : [],
+  };
+}
+
+function normalizeServerPost(raw: unknown): Post {
+  const dto = readServerPost(raw);
+  if ("error" in dto) {
+    return { platform: "unknown", author: "unknown", postId: "unknown",
+      sourceUrl: dto.url, caption: null, avatarUrl: null, likes: null,
+      comments: null, shares: null, warning: null, images: [],
+      error: dto.error };
+  }
+  const platform = POST_PLATFORMS.includes(dto.platform)
+    ? dto.platform as Post["platform"] : "unknown";
+  return {
+    platform, author: dto.author, postId: dto.postId,
+    caption: dto.caption, avatarUrl: dto.avatarUrl, likes: dto.likes,
+    comments: dto.comments, shares: dto.shares, warning: dto.warning,
+    sourceUrl: dto.sourceUrl, canonicalUrl: dto.canonicalUrl,
+    images: dto.images,
+  };
+}
 
 export function getRelay(): string {
   return localStorage.getItem(RELAY_KEY) || "";
@@ -30,8 +90,8 @@ export async function probeServer(base: string | null | undefined): Promise<bool
     const timer = setTimeout(() => ctrl.abort(), 1800);
     const r = await fetch((base || "") + "/api/health", { signal: ctrl.signal });
     clearTimeout(timer);
-    const j = await r.json();
-    return !!(j && j.ok);
+    const j: unknown = await r.json();
+    return isObj(j) && !!j.ok;
   } catch {
     return false;
   }
@@ -54,17 +114,6 @@ export async function findServer(): Promise<string | null> {
 
 export function connectServer(base: string | null): void {
   localStorage.setItem(SERVER_KEY, base ?? "");
-}
-
-function normalizeServerPost(p: any): Post {
-  return {
-    platform: p.platform, author: p.author, postId: p.postId,
-    caption: p.caption, avatarUrl: p.avatarUrl, likes: p.likes,
-    comments: p.comments, shares: p.shares, warning: p.warning,
-    sourceUrl: p.sourceUrl || p.url, canonicalUrl: p.canonicalUrl,
-    error: p.error || undefined,
-    images: (p.images || []).map((i: any) => ({ ...i })),
-  };
 }
 
 function filenameFromDisposition(header: string | null): string | null {
@@ -92,13 +141,27 @@ async function relayBlob(relay: string, url: string): Promise<Blob> {
   return resp.blob();
 }
 
-function toPost(partial: Record<string, any>, url: string, plat: Platform): Post {
+// Parts as produced by the relay parsers in ./parse (loose by design;
+// defaults here keep the domain Post total).
+interface RelayPostParts {
+  author?: string | null;
+  postId?: string | null;
+  caption?: string | null;
+  avatarUrl?: string | null;
+  likes?: number | null;
+  comments?: number | null;
+  shares?: number | null;
+  quotes?: number | null;
+  warning?: string | null;
+  images?: ImageRef[];
+}
+
+function toPost(partial: RelayPostParts, url: string, plat: Platform): Post {
   return {
     platform: plat,
     author: partial.author || "unknown",
     postId: partial.postId || "unknown",
     sourceUrl: url,
-    canonicalUrl: partial.canonicalUrl,
     caption: partial.caption ?? null,
     avatarUrl: partial.avatarUrl ?? null,
     likes: partial.likes ?? null,
@@ -160,17 +223,18 @@ export function createEngine(
         });
         if (!resp.ok) throw new Error("Server HTTP " + resp.status +
           (resp.status === 403 ? " (blocked?)" : ""));
-        const data = await resp.json();
-        for (const p of data.posts) posts.push(normalizeServerPost(p));
+        const data: unknown = await resp.json();
+        const rawPosts = isObj(data) && Array.isArray(data.posts) ? data.posts : [];
+        for (const p of rawPosts) posts.push(normalizeServerPost(p));
       } else if (mode === "relay") {
         for (const url of accepted) {
           try {
             posts.push(await localParseOne(url, relay, source));
-          } catch (err: any) {
+          } catch (err: unknown) {
             posts.push({ platform: detectPlatform(url) || "unknown",
               author: "unknown", postId: "unknown", images: [], caption: null,
               avatarUrl: null, likes: null, comments: null, shares: null,
-              warning: null, sourceUrl: url, error: String(err?.message || err) });
+              warning: null, sourceUrl: url, error: errorMessage(err) });
           }
         }
       } else {
@@ -193,7 +257,11 @@ export function createEngine(
       });
       if (!resp.ok) {
         let msg = "ZIP failed (HTTP " + resp.status + ")";
-        try { msg = (await resp.json()).detail || msg; } catch { /* keep */ }
+        try {
+          const body: unknown = await resp.json();
+          const detail = isObj(body) ? str(body.detail) : null;
+          if (detail) msg = detail;
+        } catch { /* keep */ }
         throw new Error(msg);
       }
       const body = await resp.blob();

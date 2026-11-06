@@ -76,3 +76,41 @@ export interface Engine {
       onProgress?: (done: number, total: number) => void): Promise<ZipResult>;
   downloadHref(post: Post, image: ImageRef): string | null;
 }
+
+// ---------- raw server wire shapes (external input, not domain types) ----------
+// Mirror of Python Post.to_dict()/ImageRef.to_dict() + the failure entry that
+// services.parse_batch emits. The engine validates these before use, keeping
+// server payloads distinct from the Post domain type above.
+
+export interface ServerImageDto {
+  id: string;
+  index: number;
+  width: number | null;
+  height: number | null;
+  uri: string;
+}
+
+export interface ServerPostDto {
+  platform: string;
+  sourceUrl: string;
+  canonicalUrl: string;
+  author: string;
+  postId: string;
+  caption: string | null;
+  avatarUrl: string | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  warning: string | null;
+  images: ServerImageDto[];
+}
+
+export interface ServerErrorDto {
+  url: string;
+  error: string;
+}
+
+export interface ServerParseDto {
+  posts: Array<ServerPostDto | ServerErrorDto>;
+  failures: number;
+}

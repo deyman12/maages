@@ -3,7 +3,7 @@
 // success/partial/cancelled behavior. Run: node web/scripts/test-zip.mjs
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -20,6 +20,7 @@ const tsc = join(webRoot, "node_modules", ".bin",
                  process.platform === "win32" ? "tsc.cmd" : "tsc");
 const compiled = spawnSync(tsc, [
   join(webRoot, "src", "lib", "zip.ts"),
+  join(webRoot, "src", "lib", "errors.ts"),
   "--ignoreConfig", "--module", "esnext", "--target", "es2022",
   "--moduleResolution", "bundler", "--outDir", outDir,
 ], { cwd: webRoot, stdio: "inherit", shell: true });
@@ -27,6 +28,10 @@ if (compiled.status !== 0) {
   console.error("test-zip: tsc compile failed");
   process.exit(1);
 }
+
+// Node ESM needs explicit extensions; tsc keeps the source specifiers.
+const js = readFileSync(outFile, "utf-8");
+writeFileSync(outFile, js.replace(/from "\.\/errors"/g, 'from "./errors.js"'));
 
 let passed = 0, failedChecks = 0;
 function check(name, cond) {
