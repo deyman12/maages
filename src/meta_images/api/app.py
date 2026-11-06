@@ -18,12 +18,12 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 
 from .. import __version__
 from ..core import limits, netguard
-from ..core.models import REFERER_BY_PLATFORM
+from ..core.models import REFERER_BY_PLATFORM, Platform
 from ..core.registry import parse_post
 from ..downloader import collect_zip_items
 from ..storage import safe_slug
@@ -36,10 +36,30 @@ DIST_DIR = Path(__file__).resolve().parents[3] / "web" / "dist"
 class UrlsRequest(BaseModel):
     urls: list[str] = Field(min_length=1,
                              max_length=limits.MAX_URLS_PER_REQUEST)
-    source: str | None = None
+    source: Platform | None = None
+
+    @field_validator("urls")
+    @classmethod
+    def _urls_are_clean(cls, value):
+        cleaned = []
+        for item in value:
+            item = item.strip()
+            if not item or len(item) > 2048 or any(ord(c) < 32 for c in item):
+                raise ValueError("each entry must be a printable URL "
+                                 "(max 2048 chars)")
+            cleaned.append(item)
+        return cleaned
 
 
 CDN_HOSTS = netguard.ALLOWED_CDN_SUFFIXES
+
+
+def client_error_text(exc: Exception) -> str:
+    """Message safe for clients: our own ValueError texts are curated
+    validation hints; anything else is collapsed to a generic line."""
+    if isinstance(exc, ValueError):
+        return str(exc)[:200]
+    return "could not process this URL"
 
 
 def _fetch_bytes(url: str, referer: str):
@@ -60,7 +80,7 @@ def _parse_all(urls, source):
         except Exception as exc:
             LOG.warning("Parse failed for %s: %s", url, exc)
             failures += 1
-            results.append({"url": url, "error": str(exc)})
+            results.append({"url": url, "error": client_error_text(exc)})
     return results, failures
 
 
@@ -111,7 +131,7 @@ def _build_zip(urls, source):
                     done.append((post.author, post.post_id, len(items)))
                 except Exception as exc:
                     LOG.warning("Zip failed for %s: %s", url, exc)
-                    errors.append("{}: {}".format(url, exc))
+                    errors.append("{}: {}".format(url, client_error_text(exc)))
     except Exception:
         _unlink_quietly(path)
         raise
@@ -153,7 +173,7 @@ def create_app() -> FastAPI:
         return {"ok": True, "name": "maages", "version": __version__}
 
     @app.get("/api/image")
-    async def image(url: str, platform: str = "facebook",
+    async def image(url: str, platform: Platform = "facebook",
                     name: str | None = None):
         referer = REFERER_BY_PLATFORM.get(platform,
                                           "https://www.facebook.com/")

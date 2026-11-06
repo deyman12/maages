@@ -1,6 +1,10 @@
 from dataclasses import dataclass, field
+from typing import Literal
 
 PLATFORMS = ("facebook", "threads", "instagram", "pinterest")
+
+# Mirror of PLATFORMS for API/CLI boundaries; a test asserts consistency.
+Platform = Literal["facebook", "threads", "instagram", "pinterest"]
 
 REFERER_BY_PLATFORM = {
     "facebook": "https://www.facebook.com/",
