@@ -30,6 +30,9 @@ MAX_IMAGE_BYTES = _env_int("MAAGES_MAX_IMAGE_BYTES", 25 * 1024 * 1024, 1024)
 MAX_TOTAL_BYTES = _env_int("MAAGES_MAX_TOTAL_BYTES", 500 * 1024 * 1024,
                            1024 * 1024)
 
+# Download concurrency bounds
+MAX_WORKERS = _env_int("MAAGES_MAX_WORKERS", 32, 1)
+
 # Network bounds (shared with core.netguard)
 MAX_REDIRECTS = _env_int("MAAGES_MAX_REDIRECTS", 5, 0)
 TIMEOUT_SECONDS = _env_int("MAAGES_TIMEOUT_SECONDS", 30, 1)

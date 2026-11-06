@@ -126,7 +126,14 @@ def _capped_images(post: Post):
 
 
 def download_post(post: Post, root, workers: int = 4):
+    _check_workers(workers)
     return asyncio.run(_download_post(post, root, workers))
+
+
+def _check_workers(workers: int) -> None:
+    if not 1 <= workers <= limits.MAX_WORKERS:
+        raise ValueError("workers must be between 1 and {} (got {})".format(
+            limits.MAX_WORKERS, workers))
 
 
 async def _collect_zip(post: Post, workers: int):
@@ -163,4 +170,5 @@ async def _collect_zip(post: Post, workers: int):
 
 def collect_zip_items(post: Post, workers: int = 4):
     """Fetch every image of a post into memory (for the web API)."""
+    _check_workers(workers)
     return asyncio.run(_collect_zip(post, workers))

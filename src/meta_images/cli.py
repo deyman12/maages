@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .core import limits
 from .core.http import new_session
 from .core.registry import parse_post
 from .downloader import download_post
@@ -38,6 +39,18 @@ def collect_urls(args) -> list[str]:
     return list(dict.fromkeys(u for u in urls if u.startswith("http")))
 
 
+def workers_arg(value: str) -> int:
+    try:
+        n = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be an integer")
+    if not 1 <= n <= limits.MAX_WORKERS:
+        raise argparse.ArgumentTypeError(
+            "must be between 1 and {} (got {})".format(
+                limits.MAX_WORKERS, n))
+    return n
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="meta-images",
@@ -53,8 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
                                                    "instagram", "pinterest"],
                         help="Force a platform instead of auto-detecting "
                              "from the URL")
-    parser.add_argument("-w", "--workers", type=int, default=4,
-                        help="Parallel image downloads per post (default: 4)")
+    parser.add_argument("-w", "--workers", type=workers_arg, metavar="N",
+                        default=4,
+                        help="Parallel image downloads per post, 1-"
+                             "{} (default: 4)".format(limits.MAX_WORKERS))
     parser.add_argument("-n", "--dry-run", action="store_true",
                         help="Discover and list images without downloading")
     parser.add_argument("--server", action="store_true",
