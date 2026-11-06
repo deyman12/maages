@@ -1,5 +1,5 @@
 # GitHub Pages (P3.4): static frontend only. The Python API and the
-# Cloudflare Worker are deployed independently (docs/deployment.md);
+# Cloudflare Worker are deployed independently (docs/architecture/deployment.md);
 # nothing here bundles backend configuration or secrets.
 # Build-time configuration is supplied as workflow env below; any
 # VITE_* value ends up public inside the bundle by design — never a

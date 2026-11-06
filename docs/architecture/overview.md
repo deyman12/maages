@@ -73,7 +73,7 @@ reimplement these workflows.
 - `web/worker/` (Cloudflare Worker relay, checked by
   `web/scripts/test-worker.mjs`) is deployed independently of both the
   Pages frontend and the Python API; each has its own configuration
-  surface (see P2.9 notes in `reports/`).
+  surface (see `docs/architecture/deployment.md`).
 
 ## Cross-language contract
 

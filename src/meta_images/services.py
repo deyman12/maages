@@ -29,9 +29,10 @@ def error_text(exc: Exception) -> str:
     return "could not process this URL"
 
 
-def parse_batch(urls: list[str],
-                 platform: str | None = None,
-                 ) -> tuple[list[dict[str, object]], int]:
+def parse_batch(
+    urls: list[str],
+    platform: str | None = None,
+) -> tuple[list[dict[str, object]], int]:
     """Parse every URL; never abort the batch on a single failure."""
     results, failures = [], 0
     for url in urls:
@@ -52,8 +53,7 @@ class ArchiveResult:
     done: list[tuple[str, str, int]] = field(default_factory=list)  # author,post,count
 
 
-def build_archive(urls: list[str],
-                  platform: str | None = None) -> ArchiveResult:
+def build_archive(urls: list[str], platform: str | None = None) -> ArchiveResult:
     """Stream a batch ZIP to a temp file — an in-memory buffer would grow
     with the whole batch. Caller owns cleanup of result.path."""
     fd, path = tempfile.mkstemp(prefix="maages_", suffix=".zip")

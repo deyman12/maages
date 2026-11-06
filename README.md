@@ -51,7 +51,8 @@ anonymously, no login, no cookies. CLI **and** a local web UI with ZIP export.
 ## Quick start
 
 ```bash
-git clone <this-repo> && cd fbimages-cli
+git clone <this-repo>
+cd <checkout-directory>
 pip install -r requirements.txt
 
 python main.py https://web.facebook.com/share/p/1J4E7insiY/   # CLI download
@@ -237,6 +238,10 @@ network.
 main.py                       entry point (CLI + --server)
 src/meta_images/
 ├── core/                     shared extraction engine (CLI + web API)
+│   ├── validation.py         per-platform URL shape rules (mirrored in TS)
+│   ├── netguard.py           SSRF-safe CDN fetch for /api/image
+│   ├── limits.py             env-tunable resource bounds
+│   ├── retries.py            typed transient/permanent failure policy
 │   ├── facebook.py           story_fbid + media/set parsing
 │   ├── threads.py            thread JSON window parsing
 │   ├── pinterest.py          pin Relay-JSON extraction + originals URLs
@@ -244,8 +249,11 @@ src/meta_images/
 │   ├── registry.py           platform detection + dispatch
 │   ├── http.py               curl_cffi session, retries, de-escape
 │   └── models.py             Post / ImageRef dataclasses
-├── cli.py                    argparse + orchestration
-├── api/app.py                FastAPI backend (/api/parse, /api/zip, /api/image)
+├── services.py               application use-cases shared by CLI + API
+├── cli.py                    argparse + terminal presentation
+├── api/                      FastAPI: app.py (factory/config) · routes.py
+│                             (/api/parse, /api/zip, /api/image, /api/health)
+│                             · schemas.py (request contracts)
 ├── downloader.py             asyncio parallel downloads, resume, md5 dedup
 └── storage.py                layout, naming, Content-Type map, manifest
 web/                          React SPA (Vite + Tailwind)
@@ -256,10 +264,18 @@ tests/                        offline unit + fixture tests
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest tests -q
-node --experimental-strip-types web/scripts/validate.mjs reports/fixtures  # JS/TS parser parity check
-node web/scripts/e2e.mjs                         # real-browser UI test
+ruff check src tests main.py && ruff format --check src tests main.py
+mypy                                           # strict on the typed modules
+python -m pytest tests -q                      # offline, deterministic
+npm --prefix web ci && npm --prefix web run typecheck
+npm --prefix web run test:parity               # shared URL contract corpus
+npm --prefix web run test:zip                  # ZIP builder checks
+npm --prefix web run test:worker               # relay worker checks
+node --experimental-strip-types web/scripts/validate.mjs reports/fixtures  # JS parser fixtures
+node web/scripts/e2e.mjs                       # real-browser UI test (live platforms)
 ```
+
+Layer boundaries: `docs/architecture/overview.md` · deployment: `docs/architecture/deployment.md` · dev workflow: `docs/development/index.md`
 
 The e2e script (Playwright) drives the served UI in Chromium at three
 viewports — desktop 1280x900, mobile 390x844 and Samsung Galaxy A55
