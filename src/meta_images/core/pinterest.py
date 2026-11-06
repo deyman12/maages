@@ -24,6 +24,18 @@ RELAY_RE = re.compile(
     r'<script data-relay-completed-request="true"[^>]*>(.*?)</script>', re.S)
 PAYLOAD_RE = re.compile(r'\("([^"]*)",\s*(\{.*\})\);', re.S)
 PIN_ID_RE = re.compile(r"pinterest\.[a-z.]+/pin/(?:[^/?#]+/)?(\d+)", re.I)
+SIG_RE = re.compile(r"^[0-9a-f]{32}$")
+PINIMG_PREFIX = "https://i.pinimg.com/"
+
+
+def _pinimg(url):
+    """Only ever hand the downloader a real pinimg URL — a hostile page
+    that parses like a pin must not turn the CLI/API into a generic fetcher.
+    """
+    if (isinstance(url, str) and url.startswith(PINIMG_PREFIX)
+            and "@" not in url and "://" not in url[len(PINIMG_PREFIX):]):
+        return url
+    return None
 
 
 def _find_pin(node, depth=0):
@@ -70,10 +82,10 @@ def _images(pin: dict) -> list[ImageRef]:
     sigs = []
     for slot in (pin.get("carouselData") or {}).get("carouselSlots") or []:
         sig = slot.get("imageSignature")
-        if sig and sig not in sigs:
+        if sig and SIG_RE.match(sig) and sig not in sigs:
             sigs.append(sig)
     main = pin.get("imageSignature")
-    if main and main not in sigs:
+    if main and SIG_RE.match(main) and main not in sigs:
         sigs.append(main)
 
     images = []
@@ -81,7 +93,7 @@ def _images(pin: dict) -> list[ImageRef]:
         images.append(ImageRef(image_id=sig, index=len(images) + 1,
                                uri=_originals_url(sig)))
     if not images:
-        orig = (pin.get("images_orig") or {}).get("url")
+        orig = _pinimg((pin.get("images_orig") or {}).get("url"))
         if orig:
             images.append(ImageRef(image_id=main or "image", index=1,
                                    uri=orig))
@@ -127,7 +139,7 @@ def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
 
     if not post.images:
         # Last resort: og:image carries a single scaled rendition.
-        og = meta_content(page_text, "og:image")
+        og = _pinimg(meta_content(page_text, "og:image"))
         if og:
             post.images = [ImageRef(image_id=post.post_id, index=1, uri=og)]
             if pin is None:

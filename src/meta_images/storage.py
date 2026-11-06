@@ -22,8 +22,25 @@ MANIFEST_NAME = "_manifest.json"
 
 
 def sanitize(name: str) -> str:
-    cleaned = SAFE_RE.sub("_", name).strip("._-")
+    cleaned = SAFE_RE.sub("_", str(name)).strip("._-")
     return cleaned[:80] or "unknown"
+
+
+def resolve_within(directory: Path, name: str) -> Path:
+    """Path for `name` inside `directory`, or None if it would escape.
+
+    `name` components are already sanitized; this is the belt-and-braces
+    check against traversal (incl. absolute paths and .. sequences).
+    """
+    candidate = (directory / name).resolve()
+    root = directory.resolve()
+    return candidate if root in candidate.parents else None
+
+
+def safe_slug(post: "Post") -> str:
+    """Traversal-proof slug for filesystem dirs and ZIP entry names."""
+    return "{}/{}/{}".format(sanitize(post.platform), sanitize(post.author),
+                             sanitize(post.post_id))
 
 
 def ext_for(content_type: str, uri: str) -> str:
@@ -36,11 +53,14 @@ def ext_for(content_type: str, uri: str) -> str:
 
 
 def post_dir(root: Path, post: Post) -> Path:
-    return root / post.platform / sanitize(post.author) / sanitize(post.post_id)
+    directory = root
+    for part in safe_slug(post).split("/"):
+        directory = directory / part
+    return directory
 
 
 def filename_for(image: ImageRef, ext: str) -> str:
-    return "{}_{:02d}.{}".format(image.image_id, image.index, ext)
+    return "{}_{:02d}.{}".format(sanitize(image.image_id), image.index, ext)
 
 
 def write_manifest(directory: Path, post: Post, entries: list[dict]) -> None:

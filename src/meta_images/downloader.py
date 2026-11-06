@@ -8,7 +8,8 @@ from curl_cffi.requests import AsyncSession
 
 from .core.http import FETCH_ATTEMPTS
 from .core.models import ImageRef, Post
-from .storage import ext_for, filename_for, post_dir, write_manifest
+from .storage import (ext_for, filename_for, post_dir, resolve_within,
+                      safe_slug, write_manifest)
 
 LOG = logging.getLogger("meta_images.downloader")
 
@@ -57,7 +58,11 @@ async def _fetch_one(session, semaphore, image: ImageRef, directory, post):
     if content is None:
         return None
     ext = ext_for(content_type, image.uri)
-    path = directory / filename_for(image, ext)
+    path = resolve_within(directory, filename_for(image, ext))
+    if path is None:
+        LOG.error("Refusing to write image %s outside %s", image.image_id,
+                  directory)
+        return None
     path.write_bytes(content)
     LOG.info("Saved %s (%d bytes, %dx%d)", path.name, len(content),
              image.width, image.height)
@@ -108,11 +113,20 @@ async def _collect_zip(post: Post, workers: int):
             *(_fetch_bytes(session, semaphore, img, post.referer)
               for img in post.images))
     items = []
+    slug = safe_slug(post)
+    seen_names = set()
     for image, (content, content_type) in zip(post.images, results):
         if content is None:
             continue
         ext = ext_for(content_type, image.uri)
-        name = "{}/{}".format(post.slug, filename_for(image, ext))
+        base = filename_for(image, ext)
+        name = "{}/{}".format(slug, base)
+        dup = 0
+        while name in seen_names:  # never silently overwrite an entry
+            dup += 1
+            name = "{}/{}.dup{}.{}".format(slug, base.rsplit(".", 1)[0], dup,
+                                           ext)
+        seen_names.add(name)
         items.append((name, content))
     return items
 

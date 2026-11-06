@@ -24,6 +24,7 @@ from ..core import netguard
 from ..core.models import REFERER_BY_PLATFORM
 from ..core.registry import parse_post
 from ..downloader import collect_zip_items
+from ..storage import safe_slug
 
 LOG = logging.getLogger("meta_images.api")
 
@@ -65,7 +66,7 @@ def _build_zip(urls, source):
     errors = []
     done = []  # (author, post_id, image_count)
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
-        for url in urls:
+        for url in dict.fromkeys(urls):  # dup URLs would duplicate entries
             try:
                 post = parse_post(url, platform=source)
                 items = collect_zip_items(post)
@@ -75,7 +76,7 @@ def _build_zip(urls, source):
                     zf.writestr(name, content)
                 manifest = {k: v for k, v in post.to_dict().items()
                             if k != "images"}
-                zf.writestr(post.slug + "/_metadata.json",
+                zf.writestr(safe_slug(post) + "/_metadata.json",
                             json.dumps(manifest, indent=2, ensure_ascii=False))
                 done.append((post.author, post.post_id, len(items)))
             except Exception as exc:
