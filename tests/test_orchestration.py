@@ -30,19 +30,25 @@ class FakeSession:
 
 
 def make_post(n):
-    return Post(platform="pinterest", source_url="https://pin.it/x",
-                canonical_url="https://www.pinterest.com/pin/p1/",
-                author="author", post_id="p1",
-                images=[ImageRef(image_id="{:032x}".format(i), index=i + 1,
-                                 uri="https://i.pinimg.com/originals/a/b/c/"
-                                     "{:032x}.jpg".format(i))
-                        for i in range(n)])
+    return Post(
+        platform="pinterest",
+        source_url="https://pin.it/x",
+        canonical_url="https://www.pinterest.com/pin/p1/",
+        author="author",
+        post_id="p1",
+        images=[
+            ImageRef(
+                image_id=f"{i:032x}",
+                index=i + 1,
+                uri=f"https://i.pinimg.com/originals/a/b/c/{i:032x}.jpg",
+            )
+            for i in range(n)
+        ],
+    )
 
 
-def test_sync_entrypoints_refuse_to_run_inside_an_event_loop(monkeypatch,
-                                                              tmp_path):
-    monkeypatch.setattr(downloader, "AsyncSession",
-                        lambda **kw: FakeSession(FakeResp(b"z" * 2000)))
+def test_sync_entrypoints_refuse_to_run_inside_an_event_loop(monkeypatch, tmp_path):
+    monkeypatch.setattr(downloader, "AsyncSession", lambda **kw: FakeSession(FakeResp(b"z" * 2000)))
     post = make_post(1)
 
     async def main():
@@ -50,14 +56,15 @@ def test_sync_entrypoints_refuse_to_run_inside_an_event_loop(monkeypatch,
             downloader.download_post(post, tmp_path, 1)
         with pytest.raises(RuntimeError):
             downloader.collect_zip_items(post, 1)
+
     asyncio.run(main())
 
 
 def test_async_entrypoints_work_inside_a_loop(monkeypatch):
-    monkeypatch.setattr(downloader, "AsyncSession",
-                        lambda **kw: FakeSession(FakeResp(b"z" * 2000)))
+    monkeypatch.setattr(downloader, "AsyncSession", lambda **kw: FakeSession(FakeResp(b"z" * 2000)))
 
     async def main():
         return await downloader.collect_zip_items_async(make_post(2), 2)
+
     items = asyncio.run(main())
     assert len(items) == 2

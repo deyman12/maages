@@ -13,23 +13,28 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from meta_images import downloader
+from meta_images import downloader, services
 from meta_images.api import app as api_app
-from meta_images import services
 from meta_images.core import limits
 from meta_images.core.models import ImageRef, Post
 
 
 def make_post(n_images, post_id="p1"):
-    return Post(platform="pinterest",
-                source_url="https://pin.it/x",
-                canonical_url="https://www.pinterest.com/pin/{}/".format(
-                    post_id),
-                author="author", post_id=post_id,
-                images=[ImageRef(image_id="{:032x}".format(i), index=i + 1,
-                                 uri="https://i.pinimg.com/originals/a/b/c/"
-                                     "{:032x}.jpg".format(i))
-                        for i in range(n_images)])
+    return Post(
+        platform="pinterest",
+        source_url="https://pin.it/x",
+        canonical_url=f"https://www.pinterest.com/pin/{post_id}/",
+        author="author",
+        post_id=post_id,
+        images=[
+            ImageRef(
+                image_id=f"{i:032x}",
+                index=i + 1,
+                uri=f"https://i.pinimg.com/originals/a/b/c/{i:032x}.jpg",
+            )
+            for i in range(n_images)
+        ],
+    )
 
 
 class FakeResp:
@@ -59,6 +64,7 @@ class FakeSession:
 
 # -- env-configurable limits -------------------------------------------------
 
+
 def test_limits_env_overrides(monkeypatch):
     monkeypatch.setenv("MAAGES_MAX_IMAGE_BYTES", "4096")
     monkeypatch.setenv("MAAGES_MAX_REDIRECTS", "0")
@@ -80,6 +86,7 @@ def test_limits_env_overrides(monkeypatch):
 
 # -- downloader fetch bounds ---------------------------------------------------
 
+
 def use_session(monkeypatch, resp):
     session = FakeSession(resp)
     monkeypatch.setattr(downloader, "AsyncSession", lambda **kw: session)
@@ -92,14 +99,16 @@ def run_fetch(monkeypatch, resp):
     async def go():
         semaphore = asyncio.Semaphore(1)
         return await downloader._fetch_bytes(
-            session, semaphore, make_post(1).images[0], "https://ref")
+            session, semaphore, make_post(1).images[0], "https://ref"
+        )
+
     return asyncio.run(go()), session
 
 
 def test_declared_size_over_cap_fails_fast_without_retry(monkeypatch):
     (content, _, _f), session = run_fetch(
-        monkeypatch, FakeResp(b"z" * 2000,
-                              declared=limits.MAX_IMAGE_BYTES + 1))
+        monkeypatch, FakeResp(b"z" * 2000, declared=limits.MAX_IMAGE_BYTES + 1)
+    )
     assert content is None
     assert len(session.calls) == 1
 
@@ -120,6 +129,7 @@ def test_fetch_passes_timeout_and_redirect_bounds(monkeypatch):
 
 # -- per-post / batch caps -----------------------------------------------------
 
+
 def test_collect_zip_caps_images_per_post(monkeypatch):
     monkeypatch.setattr(limits, "MAX_IMAGES_PER_POST", 2)
     session = use_session(monkeypatch, FakeResp(b"z" * 2000))
@@ -138,18 +148,21 @@ def test_collect_zip_total_bytes_cap(monkeypatch):
 
 # -- API zip: caps + temp-file lifecycle ---------------------------------------
 
+
 @pytest.fixture()
 def client():
     return TestClient(api_app.create_app())
 
 
 def stub_batch(monkeypatch, posts):
-    monkeypatch.setattr(services, "parse_post",
-                        lambda url, platform=None: posts[url])
-    monkeypatch.setattr(services, "collect_zip_items",
-                        lambda post: [("pinterest/author/{}/i_{:02d}.jpg"
-                                       .format(post.post_id, i), b"z" * 2000)
-                                      for i in range(10)])
+    monkeypatch.setattr(services, "parse_post", lambda url, platform=None: posts[url])
+    monkeypatch.setattr(
+        services,
+        "collect_zip_items",
+        lambda post: [
+            (f"pinterest/author/{post.post_id}/i_{i:02d}.jpg", b"z" * 2000) for i in range(10)
+        ],
+    )
 
 
 def test_build_zip_entry_cap_and_cleanup(monkeypatch, tmp_path):
@@ -169,25 +182,24 @@ def test_build_zip_entry_cap_and_cleanup(monkeypatch, tmp_path):
 
 def test_zip_endpoint_success_deletes_temp_file(client, monkeypatch):
     post = make_post(1)
-    monkeypatch.setattr(services, "parse_post",
-                        lambda url, platform=None: post)
-    monkeypatch.setattr(services, "collect_zip_items",
-                        lambda p: [("pinterest/author/p1/i_00.jpg",
-                                    b"z" * 2000)])
+    monkeypatch.setattr(services, "parse_post", lambda url, platform=None: post)
+    monkeypatch.setattr(
+        services, "collect_zip_items", lambda p: [("pinterest/author/p1/i_00.jpg", b"z" * 2000)]
+    )
     before = _temp_zips()
     resp = client.post("/api/zip", json={"urls": ["u"]})
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "application/zip"
     assert "attachment" in resp.headers["content-disposition"]
     zf = zipfile.ZipFile(io.BytesIO(resp.content))
-    assert zf.namelist() == ["pinterest/author/p1/i_00.jpg",
-                             "pinterest/author/p1/_metadata.json"]
+    assert zf.namelist() == ["pinterest/author/p1/i_00.jpg", "pinterest/author/p1/_metadata.json"]
     assert _temp_zips() == before  # background cleanup ran
 
 
 def test_zip_endpoint_failure_leaves_no_temp_file(client, monkeypatch):
     def boom(url, platform=None):
         raise RuntimeError("nope")
+
     monkeypatch.setattr(services, "parse_post", boom)
     before = _temp_zips()
     resp = client.post("/api/zip", json={"urls": ["u1", "u2"]})
@@ -197,8 +209,7 @@ def test_zip_endpoint_failure_leaves_no_temp_file(client, monkeypatch):
 
 def test_zip_zero_images_is_not_a_successful_download(client, monkeypatch):
     post = make_post(3)
-    monkeypatch.setattr(services, "parse_post",
-                        lambda url, platform=None: post)
+    monkeypatch.setattr(services, "parse_post", lambda url, platform=None: post)
     monkeypatch.setattr(services, "collect_zip_items", lambda p: [])
     resp = client.post("/api/zip", json={"urls": ["u"]})
     assert resp.status_code == 422
@@ -206,14 +217,17 @@ def test_zip_zero_images_is_not_a_successful_download(client, monkeypatch):
 
 
 def _temp_zips():
-    return sorted(f for f in os.listdir(tempfile.gettempdir())
-                  if f.startswith("maages_") and f.endswith(".zip"))
+    return sorted(
+        f
+        for f in os.listdir(tempfile.gettempdir())
+        if f.startswith("maages_") and f.endswith(".zip")
+    )
 
 
 # -- API request-size contract --------------------------------------------------
 
+
 def test_max_urls_per_request_rejected(client):
-    urls = ["https://www.pinterest.com/pin/{}-x/".format(i)
-            for i in range(limits.MAX_URLS_PER_REQUEST + 1)]
+    urls = [f"https://www.pinterest.com/pin/{i}-x/" for i in range(limits.MAX_URLS_PER_REQUEST + 1)]
     resp = client.post("/api/parse", json={"urls": urls})
     assert resp.status_code == 422

@@ -32,8 +32,9 @@ class ScriptedSession:
         return entry
 
 
-IMAGE = ImageRef(image_id="a" * 32, index=1,
-                 uri="https://i.pinimg.com/originals/a/b/c/" + "a" * 32 + ".jpg")
+IMAGE = ImageRef(
+    image_id="a" * 32, index=1, uri="https://i.pinimg.com/originals/a/b/c/" + "a" * 32 + ".jpg"
+)
 
 
 def run(script):
@@ -46,8 +47,9 @@ def run(script):
     async def go():
         sem = asyncio.Semaphore(1)
         return await downloader._fetch_bytes(
-            session, sem, IMAGE, "https://ref", sleep=sleep,
-            rng=lambda: 0.0)
+            session, sem, IMAGE, "https://ref", sleep=sleep, rng=lambda: 0.0
+        )
+
     result = asyncio.run(go())
     return result, session.calls, waits
 
@@ -60,28 +62,28 @@ def test_permanent_404_is_not_retried():
 
 def test_429_honours_retry_after():
     (content, _ctype, failure), calls, waits = run(
-        [Resp(429, headers={"Retry-After": "2"}), Resp(200)])
+        [Resp(429, headers={"Retry-After": "2"}), Resp(200)]
+    )
     assert content == b"z" * 2000 and failure is None
     assert len(calls) == 2
     assert waits == [2.0]
 
 
 def test_5xx_uses_bounded_backoff_with_jitter():
-    (_c, _t, failure), calls, waits = run(
-        [Resp(503), Resp(503), Resp(503)])
+    (_c, _t, failure), calls, waits = run([Resp(503), Resp(503), Resp(503)])
     assert failure.kind == "transient" and failure.attempts == 3
     assert waits == [0.5, 1.0]  # rng pinned to 0.0
 
 
 def test_transient_connection_errors_are_retried():
     (_c, _t, failure), calls, _waits = run(
-        [cex.ConnectionError("reset"), cex.ReadTimeout("slow"), Resp(200)])
+        [cex.ConnectionError("reset"), cex.ReadTimeout("slow"), Resp(200)]
+    )
     assert failure is None and len(calls) == 3
 
 
 def test_transient_exhaustion_reports_typed_failure():
-    (_c, _t, failure), calls, _w = run(
-        [cex.ConnectTimeout("t")] * 3)
+    (_c, _t, failure), calls, _w = run([cex.ConnectTimeout("t")] * 3)
     assert failure.kind == "transient" and failure.attempts == 3
 
 
@@ -100,13 +102,16 @@ def test_failure_dataclass_rejects_unknown_kind():
         retries.FetchFailure("flaky", "x")
 
 
-@pytest.mark.parametrize("value,expected", [
-    ("7", 7.0),
-    ("0", 0.0),
-    ("999999", retries.MAX_RETRY_WAIT_SECONDS),  # clamped
-    ("not a date", None),
-    ("", None),
-])
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("7", 7.0),
+        ("0", 0.0),
+        ("999999", retries.MAX_RETRY_WAIT_SECONDS),  # clamped
+        ("not a date", None),
+        ("", None),
+    ],
+)
 def test_retry_after_delta_seconds(value, expected):
     assert retries.retry_after_seconds(value) == expected
 

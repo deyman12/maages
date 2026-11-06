@@ -21,8 +21,7 @@ def resolve_output(explicit=None, env=None, package_root=None) -> Path:
     env = os.environ.get("MAAGES_OUTPUT_DIR", "") if env is None else env
     if env:
         return Path(env)
-    package_root = (package_root or
-                    Path(__file__).resolve().parents[2])
+    package_root = package_root or Path(__file__).resolve().parents[2]
     if (package_root / "main.py").exists():  # running from a checkout
         return package_root / "downloads"
     return Path.cwd() / "downloads"
@@ -56,12 +55,10 @@ def collect_urls(args) -> list[str]:
 def workers_arg(value: str) -> int:
     try:
         n = int(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError("must be an integer")
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer") from exc
     if not 1 <= n <= limits.MAX_WORKERS:
-        raise argparse.ArgumentTypeError(
-            "must be between 1 and {} (got {})".format(
-                limits.MAX_WORKERS, n))
+        raise argparse.ArgumentTypeError(f"must be between 1 and {limits.MAX_WORKERS} (got {n})")
     return n
 
 
@@ -69,39 +66,59 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="meta-images",
         description="Download all images from public Facebook, Threads, "
-                    "Instagram and Pinterest posts anonymously (no login, "
-                    "no cookies).")
-    parser.add_argument("urls", nargs="*",
-                        help="Post URLs (accepts short share links) or "
-                             ".txt files with one URL per line")
-    parser.add_argument("-f", "--file", action="append", metavar="PATH",
-                        help="Text file with one URL per line (repeatable)")
-    parser.add_argument("-s", "--source", choices=["facebook", "threads",
-                                                   "instagram", "pinterest"],
-                        help="Force a platform instead of auto-detecting "
-                             "from the URL")
-    parser.add_argument("-w", "--workers", type=workers_arg, metavar="N",
-                        default=4,
-                        help="Parallel image downloads per post, 1-"
-                             "{} (default: 4)".format(limits.MAX_WORKERS))
-    parser.add_argument("-o", "--output", metavar="DIR",
-                        help="Download root directory (default: ./downloads "
-                             "in a source checkout, cwd/downloads when "
-                             "installed; overrides MAAGES_OUTPUT_DIR)")
-    parser.add_argument("-n", "--dry-run", action="store_true",
-                        help="Discover and list images without downloading")
-    parser.add_argument("--server", action="store_true",
-                        help="Start the local web UI + API server instead of "
-                             "downloading")
-    parser.add_argument("--host", default="127.0.0.1",
-                        help="Server bind address for --server "
-                             "(default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8765,
-                        help="Server port for --server (default: 8765)")
-    parser.add_argument("-v", "--verbose", action="store_true",
-                        help="Debug logging")
-    parser.add_argument("--version", action="version",
-                        version="%(prog)s " + __version__)
+        "Instagram and Pinterest posts anonymously (no login, "
+        "no cookies).",
+    )
+    parser.add_argument(
+        "urls",
+        nargs="*",
+        help="Post URLs (accepts short share links) or .txt files with one URL per line",
+    )
+    parser.add_argument(
+        "-f",
+        "--file",
+        action="append",
+        metavar="PATH",
+        help="Text file with one URL per line (repeatable)",
+    )
+    parser.add_argument(
+        "-s",
+        "--source",
+        choices=["facebook", "threads", "instagram", "pinterest"],
+        help="Force a platform instead of auto-detecting from the URL",
+    )
+    parser.add_argument(
+        "-w",
+        "--workers",
+        type=workers_arg,
+        metavar="N",
+        default=4,
+        help=f"Parallel image downloads per post, 1-{limits.MAX_WORKERS} (default: 4)",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        metavar="DIR",
+        help="Download root directory (default: ./downloads "
+        "in a source checkout, cwd/downloads when "
+        "installed; overrides MAAGES_OUTPUT_DIR)",
+    )
+    parser.add_argument(
+        "-n", "--dry-run", action="store_true", help="Discover and list images without downloading"
+    )
+    parser.add_argument(
+        "--server",
+        action="store_true",
+        help="Start the local web UI + API server instead of downloading",
+    )
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="Server bind address for --server (default: 127.0.0.1)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=8765, help="Server port for --server (default: 8765)"
+    )
+    parser.add_argument("-v", "--verbose", action="store_true", help="Debug logging")
+    parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
     return parser
 
 
@@ -113,6 +130,7 @@ def run_server(host: str, port: int) -> int:
         LOG.error("    pip install -r requirements.txt")
         return 2
     from .api.app import create_app
+
     app = create_app()
     LOG.info("Web UI ready at http://%s:%d/", host, port)
     uvicorn.run(app, host=host, port=port, log_level="warning")
@@ -123,7 +141,9 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
+        format="%(asctime)s %(levelname)-7s %(message)s",
+        datefmt="%H:%M:%S",
+    )
 
     if args.server:
         return run_server(args.host, args.port)
@@ -141,19 +161,29 @@ def main(argv=None) -> int:
         try:
             post = parse_post(url, session=session, platform=args.source)
             if not post.images:
-                LOG.error("No images found for %s (%s)", url,
-                          post.warning or "empty result")
+                LOG.error("No images found for %s (%s)", url, post.warning or "empty result")
                 failures += 1
                 continue
             if args.dry_run:
                 for img in post.images:
-                    LOG.info("[dry-run] %s/%s_%02d  %dx%d  %s", post.slug,
-                             img.image_id, img.index, img.width, img.height,
-                             img.uri.split("?")[0])
+                    LOG.info(
+                        "[dry-run] %s/%s_%02d  %dx%d  %s",
+                        post.slug,
+                        img.image_id,
+                        img.index,
+                        img.width,
+                        img.height,
+                        img.uri.split("?")[0],
+                    )
                 continue
             entries, failed = download_post(post, root, args.workers)
-            LOG.info("Post %s: %d/%d images in %s", post.slug, len(entries),
-                     len(post.images), root / post.slug)
+            LOG.info(
+                "Post %s: %d/%d images in %s",
+                post.slug,
+                len(entries),
+                len(post.images),
+                root / post.slug,
+            )
             failures += failed
         except Exception as exc:
             LOG.error("Failed for %s: %s", url, exc)

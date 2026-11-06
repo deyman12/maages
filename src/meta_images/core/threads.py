@@ -51,7 +51,7 @@ def _extract_json_array(text: str, key: str, from_index: int = 0):
                 break
         i += 1
     try:
-        return json.loads(text[start:i + 1])
+        return json.loads(text[start : i + 1])
     except ValueError:
         return None
 
@@ -73,26 +73,30 @@ def _image_id(item: dict, uri: str, index: int) -> str:
     if item.get("code"):
         return str(item["code"])
     m = re.search(r"/v/([^/?]+)", uri)
-    return re.sub(r"[^\w.-]+", "_", m.group(1)) if m else "image{}".format(index)
+    return re.sub(r"[^\w.-]+", "_", m.group(1)) if m else f"image{index}"
 
 
 def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
     text = deescape(page_text)
-    code_match = (re.search(r"/post/([A-Za-z0-9]+)",
-                            meta_content(page_text, "og:url") or "")
-                  or CODE_RE.search(text))
+    code_match = re.search(
+        r"/post/([A-Za-z0-9]+)", meta_content(page_text, "og:url") or ""
+    ) or CODE_RE.search(text)
     code = code_match.group(1) if code_match else None
 
-    post = Post(platform="threads", source_url=source_url,
-                canonical_url=canonical, author="unknown",
-                post_id=code or "unknown")
+    post = Post(
+        platform="threads",
+        source_url=source_url,
+        canonical_url=canonical,
+        author="unknown",
+        post_id=code or "unknown",
+    )
 
-    anchor = text.find('"code":"{}"'.format(code)) if code else -1
+    anchor = text.find(f'"code":"{code}"') if code else -1
     if anchor < 0:
         post.warning = "Thread payload not found — post may be removed."
         return post
     # carousel_media can sit ~40k chars before the code anchor
-    window = text[max(0, anchor - 120000):anchor + 60000]
+    window = text[max(0, anchor - 120000) : anchor + 60000]
 
     m = USERNAME_RE.search(window)
     if m:
@@ -107,7 +111,7 @@ def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
     cap = CAPTION_RE.search(window)
     if cap:
         try:
-            post.caption = json.loads('"{}"'.format(cap.group(1)))
+            post.caption = json.loads(f'"{cap.group(1)}"')
         except ValueError:
             post.caption = cap.group(1)
 
@@ -125,8 +129,9 @@ def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
         if not best:
             continue
         width, height, url = best
-        images.append(ImageRef(image_id=_image_id(item, url, i), index=i,
-                               width=width, height=height, uri=url))
+        images.append(
+            ImageRef(image_id=_image_id(item, url, i), index=i, width=width, height=height, uri=url)
+        )
     post.images = images
     LOG.info("%s: found %d image(s)", post.slug, len(images))
     return post

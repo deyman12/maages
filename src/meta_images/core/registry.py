@@ -12,12 +12,15 @@ from .validation import validate_url
 LOG = logging.getLogger("meta_images.registry")
 
 PARSERS: dict[str, Extractor] = {
-    "facebook": facebook, "threads": threads,
-    "instagram": instagram, "pinterest": pinterest}
+    "facebook": facebook,
+    "threads": threads,
+    "instagram": instagram,
+    "pinterest": pinterest,
+}
 
 # Registry keys and adapter identities must agree (P2.2).
 for _key, _adapter in PARSERS.items():
-    if _adapter.PLATFORM != _key:  # type: ignore[attr-defined]
+    if _key != _adapter.PLATFORM:  # type: ignore[attr-defined]
         raise ImportError("extractor identity mismatch: " + _key)
 
 

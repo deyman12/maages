@@ -44,18 +44,25 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Maages", version=__version__)
     # The static GitHub Pages build may call a locally-running server.
     app.add_middleware(
-        CORSMiddleware, allow_origins=cors_origins(), allow_methods=["*"],
-        allow_headers=["*"], allow_credentials=False)
+        CORSMiddleware,
+        allow_origins=cors_origins(),
+        allow_methods=["*"],
+        allow_headers=["*"],
+        allow_credentials=False,
+    )
     app.include_router(router)
 
     dist = dist_dir()
     if dist.is_dir():
-        app.mount("/", StaticFiles(directory=str(dist), html=True),
-                  name="spa")
+        app.mount("/", StaticFiles(directory=str(dist), html=True), name="spa")
     else:
+
         @app.get("/")
         async def index():
-            return {"name": "maages", "version": __version__,
-                    "hint": "Web UI not built. Run: npm --prefix web run build"}
+            return {
+                "name": "maages",
+                "version": __version__,
+                "hint": "Web UI not built. Run: npm --prefix web run build",
+            }
 
     return app

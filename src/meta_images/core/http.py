@@ -20,8 +20,7 @@ def new_session() -> requests.Session:
     return requests.Session(impersonate="chrome")
 
 
-def http_get(session, url: str, referer: str | None = None,
-             attempts: int = FETCH_ATTEMPTS):
+def http_get(session, url: str, referer: str | None = None, attempts: int = FETCH_ATTEMPTS):
     last_error = None
     for attempt in range(1, attempts + 1):
         try:
@@ -30,8 +29,7 @@ def http_get(session, url: str, referer: str | None = None,
             resp = session.get(url, timeout=30, headers=headers)
             if resp.status_code == 200 and len(resp.content) > 1024:
                 return resp
-            last_error = "status {}, {} bytes".format(
-                resp.status_code, len(resp.content))
+            last_error = f"status {resp.status_code}, {len(resp.content)} bytes"
         except Exception as exc:
             last_error = repr(exc)
         LOG.warning("Fetch failed (%s) — retrying", last_error)
@@ -41,13 +39,11 @@ def http_get(session, url: str, referer: str | None = None,
 
 def meta_content(html: str, prop: str) -> str | None:
     m = re.search(
-        r'<meta[^>]+property="' + re.escape(prop) + r'"[^>]+content="([^"]*)"',
-        html, re.I)
+        r'<meta[^>]+property="' + re.escape(prop) + r'"[^>]+content="([^"]*)"', html, re.I
+    )
     if not m:
         return None
     value = m.group(1)
     value = value.replace("&amp;", "&").replace("&quot;", '"')
-    value = re.sub(r"&#x([0-9a-f]+);?",
-                   lambda m: chr(int(m.group(1), 16)), value, flags=re.I)
-    value = re.sub(r"&#(\d+);?", lambda m: chr(int(m.group(1))), value)
-    return value
+    value = re.sub(r"&#x([0-9a-f]+);?", lambda m: chr(int(m.group(1), 16)), value, flags=re.I)
+    return re.sub(r"&#(\d+);?", lambda m: chr(int(m.group(1))), value)

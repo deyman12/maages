@@ -48,18 +48,28 @@ def test_download_entry_points_validate_workers(tmp_path):
 
 def _empty_post():
     from meta_images.core.models import Post
-    return Post(platform="facebook", source_url="https://fb/x",
-                canonical_url="https://fb/x", author="a", post_id="1")
+
+    return Post(
+        platform="facebook",
+        source_url="https://fb/x",
+        canonical_url="https://fb/x",
+        author="a",
+        post_id="1",
+    )
 
 
 def test_collect_urls_expands_files_dedupes_and_keeps_order(tmp_path):
     listing = tmp_path / "urls.txt"
-    listing.write_text("# comment\nhttps://b.example/1\nhttps://a.example/2\n"
-                       "not-a-url\n\nhttps://b.example/1\n", encoding="utf-8")
+    listing.write_text(
+        "# comment\nhttps://b.example/1\nhttps://a.example/2\nnot-a-url\n\nhttps://b.example/1\n",
+        encoding="utf-8",
+    )
     args = parse([str(listing), "https://c.example/3", "-f", str(listing)])
-    assert cli.collect_urls(args) == ["https://b.example/1",
-                                      "https://a.example/2",
-                                      "https://c.example/3"]
+    assert cli.collect_urls(args) == [
+        "https://b.example/1",
+        "https://a.example/2",
+        "https://c.example/3",
+    ]
 
 
 def test_source_choices_are_the_supported_platforms():
@@ -71,6 +81,7 @@ def test_source_choices_are_the_supported_platforms():
 
 # -- P1.5 output path resolution ----------------------------------------------
 
+
 def test_output_explicit_flag_wins(tmp_path, monkeypatch):
     monkeypatch.setenv("MAAGES_OUTPUT_DIR", str(tmp_path / "env"))
     got = cli.resolve_output(str(tmp_path / "flag"), env="")
@@ -78,8 +89,7 @@ def test_output_explicit_flag_wins(tmp_path, monkeypatch):
 
 
 def test_output_env_var_second(tmp_path):
-    assert cli.resolve_output(None, env=str(tmp_path / "env")) == (
-        tmp_path / "env")
+    assert cli.resolve_output(None, env=str(tmp_path / "env")) == (tmp_path / "env")
 
 
 def test_output_checkout_default(tmp_path, monkeypatch):

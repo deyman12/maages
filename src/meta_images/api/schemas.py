@@ -11,8 +11,7 @@ from ..core.models import Platform
 
 
 class UrlsRequest(BaseModel):
-    urls: list[str] = Field(min_length=1,
-                             max_length=limits.MAX_URLS_PER_REQUEST)
+    urls: list[str] = Field(min_length=1, max_length=limits.MAX_URLS_PER_REQUEST)
     source: Platform | None = None
 
     @field_validator("urls")
@@ -22,7 +21,6 @@ class UrlsRequest(BaseModel):
         for item in value:
             item = item.strip()
             if not item or len(item) > 2048 or any(ord(c) < 32 for c in item):
-                raise ValueError("each entry must be a printable URL "
-                                 "(max 2048 chars)")
+                raise ValueError("each entry must be a printable URL (max 2048 chars)")
             cleaned.append(item)
         return cleaned

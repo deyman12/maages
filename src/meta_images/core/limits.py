@@ -27,8 +27,7 @@ MAX_ZIP_ENTRIES = _env_int("MAAGES_MAX_ZIP_ENTRIES", 600, 1)
 
 # Byte bounds
 MAX_IMAGE_BYTES = _env_int("MAAGES_MAX_IMAGE_BYTES", 25 * 1024 * 1024, 1024)
-MAX_TOTAL_BYTES = _env_int("MAAGES_MAX_TOTAL_BYTES", 500 * 1024 * 1024,
-                           1024 * 1024)
+MAX_TOTAL_BYTES = _env_int("MAAGES_MAX_TOTAL_BYTES", 500 * 1024 * 1024, 1024 * 1024)
 
 # Download concurrency bounds
 MAX_WORKERS = _env_int("MAAGES_MAX_WORKERS", 32, 1)

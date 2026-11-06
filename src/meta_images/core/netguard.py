@@ -14,10 +14,9 @@ import ipaddress
 import socket
 from urllib.parse import urljoin, urlsplit
 
-ALLOWED_CDN_SUFFIXES = ("fbcdn.net", "cdninstagram.com", "instagram.com",
-                        "pinimg.com")
-
 from .limits import MAX_IMAGE_BYTES, MAX_REDIRECTS, TIMEOUT_SECONDS
+
+ALLOWED_CDN_SUFFIXES = ("fbcdn.net", "cdninstagram.com", "instagram.com", "pinimg.com")
 
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
@@ -29,21 +28,27 @@ class UrlNotAllowed(ValueError):
 def _is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     # Explicit classes: is_global alone is unreliable across Python
     # versions (e.g. 3.10 counts 224/4 as global).
-    return not (ip.is_private or ip.is_loopback or ip.is_link_local
-                or ip.is_multicast or ip.is_reserved or ip.is_unspecified
-                or not ip.is_global)
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or not ip.is_global
+    )
 
 
 def _public_ips_only(host: str) -> None:
     try:
         infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     except socket.gaierror:
-        raise UrlNotAllowed("image host does not resolve")
+        raise UrlNotAllowed("image host does not resolve") from None
     for info in infos:
         try:
             ip = ipaddress.ip_address(info[4][0])
-        except ValueError:
-            raise UrlNotAllowed("invalid resolved address")
+        except ValueError as exc:
+            raise UrlNotAllowed("invalid resolved address") from exc
         if not _is_public(ip):
             raise UrlNotAllowed("image host resolves to a forbidden address")
 
@@ -53,8 +58,8 @@ def validate_image_url(url: str, resolver=_public_ips_only) -> str:
     try:
         parts = urlsplit(url)
         port = parts.port
-    except ValueError:
-        raise UrlNotAllowed("malformed URL")
+    except ValueError as exc:
+        raise UrlNotAllowed("malformed URL") from exc
     if parts.scheme.lower() != "https":
         raise UrlNotAllowed("only https image URLs are supported")
     if not parts.hostname:
@@ -70,20 +75,20 @@ def validate_image_url(url: str, resolver=_public_ips_only) -> str:
     except ValueError as exc:
         if isinstance(exc, UrlNotAllowed):
             raise
-    if not any(host == suffix or host.endswith("." + suffix)
-               for suffix in ALLOWED_CDN_SUFFIXES):
+    if not any(host == suffix or host.endswith("." + suffix) for suffix in ALLOWED_CDN_SUFFIXES):
         raise UrlNotAllowed("host is not an allowed CDN domain")
     try:
         resolver(host)
     except UrlNotAllowed:
         raise
-    except OSError:
-        raise UrlNotAllowed("image host does not resolve")
+    except OSError as exc:
+        raise UrlNotAllowed("image host does not resolve") from exc
     return url
 
 
-def fetch_image(url: str, referer: str, get=None, max_bytes: int = MAX_IMAGE_BYTES,
-                resolver=_public_ips_only):
+def fetch_image(
+    url: str, referer: str, get=None, max_bytes: int = MAX_IMAGE_BYTES, resolver=_public_ips_only
+):
     """Validate-then-fetch with manual bounded redirects and a size cap.
 
     `get` is the underlying HTTP callable (injectable for tests); the real
@@ -99,26 +104,25 @@ def fetch_image(url: str, referer: str, get=None, max_bytes: int = MAX_IMAGE_BYT
 
     current = validate_image_url(url, resolver=resolver)
     for _ in range(MAX_REDIRECTS + 1):
-        resp = get(current, timeout=TIMEOUT_SECONDS, allow_redirects=False,
-                   headers={"Referer": referer})
+        resp = get(
+            current, timeout=TIMEOUT_SECONDS, allow_redirects=False, headers={"Referer": referer}
+        )
         if resp.status_code not in REDIRECT_STATUSES:
             break
         location = (resp.headers or {}).get("Location") or ""
-        current = validate_image_url(urljoin(current, location),
-                                     resolver=resolver)
+        current = validate_image_url(urljoin(current, location), resolver=resolver)
     else:
         raise UrlNotAllowed("too many redirects")
 
     if resp.status_code != 200:
-        raise FetchError("upstream returned {}".format(resp.status_code))
+        raise FetchError(f"upstream returned {resp.status_code}")
     declared = (resp.headers or {}).get("Content-Length")
     if declared and declared.isdigit() and int(declared) > max_bytes:
         raise FetchError("image too large")
     content = resp.content
     if len(content) > max_bytes:
         raise FetchError("image too large")
-    ctype = ((resp.headers or {}).get("Content-Type")
-             or "image/jpeg").split(";")[0].strip().lower()
+    ctype = ((resp.headers or {}).get("Content-Type") or "image/jpeg").split(";")[0].strip().lower()
     if not ctype.startswith("image/"):
         raise FetchError("response is not an image")
     return content, ctype

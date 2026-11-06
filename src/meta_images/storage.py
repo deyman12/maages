@@ -39,8 +39,7 @@ def resolve_within(directory: Path, name: str) -> Path:
 
 def safe_slug(post: "Post") -> str:
     """Traversal-proof slug for filesystem dirs and ZIP entry names."""
-    return "{}/{}/{}".format(sanitize(post.platform), sanitize(post.author),
-                             sanitize(post.post_id))
+    return f"{sanitize(post.platform)}/{sanitize(post.author)}/{sanitize(post.post_id)}"
 
 
 def ext_for(content_type: str, uri: str) -> str:
@@ -60,14 +59,15 @@ def post_dir(root: Path, post: Post) -> Path:
 
 
 def filename_for(image: ImageRef, ext: str) -> str:
-    return "{}_{:02d}.{}".format(sanitize(image.image_id), image.index, ext)
+    return f"{sanitize(image.image_id)}_{image.index:02d}.{ext}"
 
 
 MANIFEST_VERSION = 2  # v2 adds counts{} + per-entry present flags
 
 
-def write_manifest(directory: Path, post: Post, entries: list[dict],
-                   counts: dict | None = None) -> None:
+def write_manifest(
+    directory: Path, post: Post, entries: list[dict], counts: dict | None = None
+) -> None:
     """v2 semantics: `image_count` is the number of files retained on
     disk; `counts` breaks down the full pipeline; removed duplicates stay
     in `images` with `duplicate_of` and `present: false`."""
@@ -75,8 +75,7 @@ def write_manifest(directory: Path, post: Post, entries: list[dict],
         entry["present"] = "duplicate_of" not in entry
     manifest = {
         "manifest_version": MANIFEST_VERSION,
-        "generated_at": datetime.now(timezone.utc).isoformat(
-            timespec="seconds"),
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "platform": post.platform,
         "source_url": post.source_url,
         "canonical_url": post.canonical_url.split("?")[0],
@@ -91,6 +90,5 @@ def write_manifest(directory: Path, post: Post, entries: list[dict],
         "images": entries,
     }
     path = directory / MANIFEST_NAME
-    path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False),
-                    encoding="utf-8")
+    path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     LOG.debug("Manifest written: %s", path)

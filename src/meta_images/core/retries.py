@@ -16,9 +16,15 @@ FETCH_KINDS = ("transient", "permanent", "payload", "limit", "unexpected")
 
 # Connection-level errors worth another attempt.
 TRANSIENT_EXCEPTIONS = (
-    cex.Timeout, cex.ConnectTimeout, cex.ReadTimeout, cex.ConnectionError,
-    cex.IncompleteRead, cex.ChunkedEncodingError, cex.DNSError,
-    cex.TooManyRedirects, cex.ProxyError,
+    cex.Timeout,
+    cex.ConnectTimeout,
+    cex.ReadTimeout,
+    cex.ConnectionError,
+    cex.IncompleteRead,
+    cex.ChunkedEncodingError,
+    cex.DNSError,
+    cex.TooManyRedirects,
+    cex.ProxyError,
 )
 
 # HTTP statuses worth another attempt. 429 is handled with Retry-After.
@@ -29,8 +35,8 @@ MAX_RETRY_WAIT_SECONDS = 30
 
 @dataclass
 class FetchFailure:
-    kind: str            # one of FETCH_KINDS
-    reason: str          # short and safe for logs
+    kind: str  # one of FETCH_KINDS
+    reason: str  # short and safe for logs
     attempts: int = 1
 
     def __post_init__(self):
@@ -44,8 +50,7 @@ def backoff_seconds(attempt: int, rng=random.random) -> float:
     return base + rng()
 
 
-def retry_after_seconds(value: str | None,
-                        html_now: datetime | None = None) -> float | None:
+def retry_after_seconds(value: str | None, html_now: datetime | None = None) -> float | None:
     """Parse Retry-After (delta-seconds or HTTP date) into a bounded wait."""
     if not value:
         return None

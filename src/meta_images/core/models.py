@@ -22,9 +22,14 @@ class ImageRef:
     height: int = 0
     uri: str = ""
 
-    def to_dict(self) -> dict:
-        return {"id": self.image_id, "index": self.index,
-                "width": self.width, "height": self.height, "uri": self.uri}
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "id": self.image_id,
+            "index": self.index,
+            "width": self.width,
+            "height": self.height,
+            "uri": self.uri,
+        }
 
 
 @dataclass
@@ -44,13 +49,13 @@ class Post:
 
     @property
     def slug(self) -> str:
-        return "{}/{}/{}".format(self.platform, self.author, self.post_id)
+        return f"{self.platform}/{self.author}/{self.post_id}"
 
     @property
     def referer(self) -> str:
         return REFERER_BY_PLATFORM.get(self.platform, "https://www.facebook.com/")
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, object]:
         return {
             "platform": self.platform,
             "sourceUrl": self.source_url,

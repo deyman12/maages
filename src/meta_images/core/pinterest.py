@@ -22,8 +22,7 @@ LOG = logging.getLogger("meta_images.pinterest")
 
 
 PLATFORM = "pinterest"  # Extractor contract (P2.2)
-RELAY_RE = re.compile(
-    r'<script data-relay-completed-request="true"[^>]*>(.*?)</script>', re.S)
+RELAY_RE = re.compile(r'<script data-relay-completed-request="true"[^>]*>(.*?)</script>', re.S)
 PAYLOAD_RE = re.compile(r'\("([^"]*)",\s*(\{.*\})\);', re.S)
 PIN_ID_RE = re.compile(r"pinterest\.[a-z.]+/pin/(?:[^/?#]+/)?(\d+)", re.I)
 SIG_RE = re.compile(r"^[0-9a-f]{32}$")
@@ -34,8 +33,12 @@ def _pinimg(url):
     """Only ever hand the downloader a real pinimg URL — a hostile page
     that parses like a pin must not turn the CLI/API into a generic fetcher.
     """
-    if (isinstance(url, str) and url.startswith(PINIMG_PREFIX)
-            and "@" not in url and "://" not in url[len(PINIMG_PREFIX):]):
+    if (
+        isinstance(url, str)
+        and url.startswith(PINIMG_PREFIX)
+        and "@" not in url
+        and "://" not in url[len(PINIMG_PREFIX) :]
+    ):
         return url
     return None
 
@@ -45,8 +48,7 @@ def _find_pin(node, depth=0):
     if depth > 12:
         return None
     if isinstance(node, dict):
-        if node.get("__typename") == "Pin" and (
-                "images_orig" in node or "carouselData" in node):
+        if node.get("__typename") == "Pin" and ("images_orig" in node or "carouselData" in node):
             return node
         for value in node.values():
             found = _find_pin(value, depth + 1)
@@ -76,8 +78,7 @@ def _pin_from_html(page_text: str) -> dict | None:
 
 
 def _originals_url(sig: str) -> str:
-    return "https://i.pinimg.com/originals/{}/{}/{}/{}.jpg".format(
-        sig[:2], sig[2:4], sig[4:6], sig)
+    return f"https://i.pinimg.com/originals/{sig[:2]}/{sig[2:4]}/{sig[4:6]}/{sig}.jpg"
 
 
 def _images(pin: dict) -> list[ImageRef]:
@@ -92,13 +93,11 @@ def _images(pin: dict) -> list[ImageRef]:
 
     images = []
     for sig in sigs:
-        images.append(ImageRef(image_id=sig, index=len(images) + 1,
-                               uri=_originals_url(sig)))
+        images.append(ImageRef(image_id=sig, index=len(images) + 1, uri=_originals_url(sig)))
     if not images:
         orig = _pinimg((pin.get("images_orig") or {}).get("url"))
         if orig:
-            images.append(ImageRef(image_id=main or "image", index=1,
-                                   uri=orig))
+            images.append(ImageRef(image_id=main or "image", index=1, uri=orig))
     return images
 
 
@@ -118,8 +117,13 @@ def _pin_id(source_url: str, canonical: str, pin: dict) -> str:
 
 
 def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
-    post = Post(platform="pinterest", source_url=source_url,
-                canonical_url=canonical, author="pinterest", post_id="unknown")
+    post = Post(
+        platform="pinterest",
+        source_url=source_url,
+        canonical_url=canonical,
+        author="pinterest",
+        post_id="unknown",
+    )
     for url in (canonical, source_url):
         m = PIN_ID_RE.search(url or "")
         if m:
@@ -145,8 +149,7 @@ def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
         if og:
             post.images = [ImageRef(image_id=post.post_id, index=1, uri=og)]
             if pin is None:
-                post.warning = ("No embedded pin data found; only the "
-                                "preview image is available.")
+                post.warning = "No embedded pin data found; only the preview image is available."
         else:
             post.warning = "No public image data found for this pin."
 
@@ -174,12 +177,15 @@ def parse(session, url: str) -> Post:
         # the relay block; the redirect target is a valid /pin/<id>/ URL.
         m = PIN_ID_RE.search(str(resp.url)) or PIN_ID_RE.search(url)
         if m:
-            target = "https://www.pinterest.com/pin/{}/".format(m.group(1))
+            target = f"https://www.pinterest.com/pin/{m.group(1)}/"
             m2 = PIN_ID_RE.search(url)
             if m2 and m2.group(1) == m.group(1) and attempt >= 2:
                 target = url  # already a direct pin link, just retry it
     if post is None:
         raise RuntimeError("Could not fetch Pinterest pin: " + url)
-    LOG.warning("%s: relay block missing after %d page attempts — "
-                "returning partial result", url, PAGE_ATTEMPTS)
+    LOG.warning(
+        "%s: relay block missing after %d page attempts — returning partial result",
+        url,
+        PAGE_ATTEMPTS,
+    )
     return post

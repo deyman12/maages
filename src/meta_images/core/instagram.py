@@ -10,15 +10,14 @@ import json
 import logging
 import re
 
-from .http import deescape, http_get, meta_content
+from .http import http_get, meta_content
 from .models import ImageRef, Post
 
 LOG = logging.getLogger("meta_images.instagram")
 
 
 PLATFORM = "instagram"  # Extractor contract (P2.2)
-SCRIPT_RE = re.compile(
-    r'<script[^>]+type="application/json"[^>]*>(.*?)</script>', re.S)
+SCRIPT_RE = re.compile(r'<script[^>]+type="application/json"[^>]*>(.*?)</script>', re.S)
 CODE_RE = re.compile(r"instagram\.com/(?:p|reel|reels)/([A-Za-z0-9_-]+)")
 
 
@@ -28,9 +27,10 @@ def _find_post(obj):
     while stack:
         node = stack.pop()
         if isinstance(node, dict):
-            if "carousel_media" in node or "image_versions2" in node:
-                if node.get("__typename", "").endswith("Media") or "code" in node:
-                    return node
+            if ("carousel_media" in node or "image_versions2" in node) and (
+                node.get("__typename", "").endswith("Media") or "code" in node
+            ):
+                return node
             stack.extend(node.values())
         elif isinstance(node, list):
             stack.extend(node)
@@ -53,11 +53,15 @@ def _images(post: dict) -> list[ImageRef]:
         url = candidates[0].get("url") if candidates else None
         if not url:
             continue
-        images.append(ImageRef(
-            image_id=str(item.get("pk") or item.get("code")
-                         or post.get("code") or "image"), index=i,
-            width=item.get("original_width") or 0,
-            height=item.get("original_height") or 0, uri=url))
+        images.append(
+            ImageRef(
+                image_id=str(item.get("pk") or item.get("code") or post.get("code") or "image"),
+                index=i,
+                width=item.get("original_width") or 0,
+                height=item.get("original_height") or 0,
+                uri=url,
+            )
+        )
     return images
 
 
@@ -65,8 +69,13 @@ def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
     code_match = CODE_RE.search(canonical) or CODE_RE.search(source_url)
     code = code_match.group(1) if code_match else "unknown"
 
-    post = Post(platform="instagram", source_url=source_url,
-                canonical_url=canonical, author="unknown", post_id=code)
+    post = Post(
+        platform="instagram",
+        source_url=source_url,
+        canonical_url=canonical,
+        author="unknown",
+        post_id=code,
+    )
 
     media = None
     for block in SCRIPT_RE.findall(page_text):
@@ -82,21 +91,20 @@ def parse_html(page_text: str, source_url: str, canonical: str) -> Post:
 
     if media:
         user = media.get("user") or {}
-        post.author = (user.get("username") or media.get("username")
-                       or post.author)
+        post.author = user.get("username") or media.get("username") or post.author
         post.caption = _caption_text(media)
         post.likes = media.get("like_count")
         post.comments = media.get("comment_count")
-        post.avatar_url = (user.get("profile_pic_url")
-                           or media.get("profile_picture_url"))
+        post.avatar_url = user.get("profile_pic_url") or media.get("profile_picture_url")
         post.images = _images(media)
     if not post.images:
         # Last resort: og:image only ever carries the first (scaled) image.
         og = meta_content(page_text, "og:image")
         if og:
             post.images = [ImageRef(image_id=code, index=1, uri=og)]
-            post.warning = ("Full carousel not embedded (age-restricted "
-                            "posts only expose the first image).")
+            post.warning = (
+                "Full carousel not embedded (age-restricted posts only expose the first image)."
+            )
         else:
             post.warning = "No public image data found for this post."
     if post.author == "unknown":

@@ -5,6 +5,7 @@ creation. Routes handle HTTP parsing and response codes only; the CLI
 already drives the same registry/downloader boundaries per URL.
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -28,7 +29,9 @@ def error_text(exc: Exception) -> str:
     return "could not process this URL"
 
 
-def parse_batch(urls, platform=None):
+def parse_batch(urls: list[str],
+                 platform: str | None = None,
+                 ) -> tuple[list[dict[str, object]], int]:
     """Parse every URL; never abort the batch on a single failure."""
     results, failures = [], 0
     for url in urls:
@@ -45,11 +48,12 @@ def parse_batch(urls, platform=None):
 class ArchiveResult:
     path: str
     size: int
-    errors: list = field(default_factory=list)
-    done: list = field(default_factory=list)  # (author, post_id, count)
+    errors: list[str] = field(default_factory=list)
+    done: list[tuple[str, str, int]] = field(default_factory=list)  # author,post,count
 
 
-def build_archive(urls, platform=None) -> ArchiveResult:
+def build_archive(urls: list[str],
+                  platform: str | None = None) -> ArchiveResult:
     """Stream a batch ZIP to a temp file — an in-memory buffer would grow
     with the whole batch. Caller owns cleanup of result.path."""
     fd, path = tempfile.mkstemp(prefix="maages_", suffix=".zip")
@@ -64,19 +68,16 @@ def build_archive(urls, platform=None) -> ArchiveResult:
                     post = parse_post(url, platform=platform)
                     items = collect_zip_items(post)
                     if not items:
-                        errors.append("{}: no images".format(url))
+                        errors.append(f"{url}: no images")
                     for name, content in items:
                         if entries >= limits.MAX_ZIP_ENTRIES:
-                            aborted = ("archive entry cap ({}) reached"
-                                       .format(limits.MAX_ZIP_ENTRIES))
+                            aborted = f"archive entry cap ({limits.MAX_ZIP_ENTRIES}) reached"
                             break
                         if images_added >= limits.MAX_IMAGES_PER_BATCH:
-                            aborted = ("batch image cap ({}) reached"
-                                       .format(limits.MAX_IMAGES_PER_BATCH))
+                            aborted = f"batch image cap ({limits.MAX_IMAGES_PER_BATCH}) reached"
                             break
                         if total_bytes + len(content) > limits.MAX_TOTAL_BYTES:
-                            aborted = ("total byte cap ({}) reached"
-                                       .format(limits.MAX_TOTAL_BYTES))
+                            aborted = f"total byte cap ({limits.MAX_TOTAL_BYTES}) reached"
                             break
                         zf.writestr(name, content)
                         entries += 1
@@ -84,16 +85,16 @@ def build_archive(urls, platform=None) -> ArchiveResult:
                         total_bytes += len(content)
                     if aborted:
                         break
-                    manifest = {k: v for k, v in post.to_dict().items()
-                                if k != "images"}
-                    zf.writestr(safe_slug(post) + "/_metadata.json",
-                                json.dumps(manifest, indent=2,
-                                           ensure_ascii=False))
+                    manifest = {k: v for k, v in post.to_dict().items() if k != "images"}
+                    zf.writestr(
+                        safe_slug(post) + "/_metadata.json",
+                        json.dumps(manifest, indent=2, ensure_ascii=False),
+                    )
                     entries += 1
                     done.append((post.author, post.post_id, len(items)))
                 except Exception as exc:
                     LOG.warning("Zip failed for %s: %s", url, exc)
-                    errors.append("{}: {}".format(url, error_text(exc)))
+                    errors.append(f"{url}: {error_text(exc)}")
     except Exception:
         unlink_quietly(path)
         raise
@@ -103,8 +104,6 @@ def build_archive(urls, platform=None) -> ArchiveResult:
     return ArchiveResult(path, os.path.getsize(path), errors, done)
 
 
-def unlink_quietly(path):
-    try:
+def unlink_quietly(path: str | os.PathLike[str]) -> None:
+    with contextlib.suppress(OSError):
         os.unlink(path)
-    except OSError:
-        pass

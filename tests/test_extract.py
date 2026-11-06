@@ -9,10 +9,8 @@ from meta_images.storage import ext_for, filename_for, post_dir, sanitize
 
 
 def _node(photo_id, height=1372, width=1080):
-    uri = "https://scontent.test.fbcdn.net/v/t39.99422-6/877_{}_1_n.png?stp=dst-jpg".format(
-        photo_id)
-    return ('"image":{{"height":{},"width":{},"uri":"{}"}},'
-            '"id":"{}"}}').format(height, width, uri, photo_id)
+    uri = f"https://scontent.test.fbcdn.net/v/t39.99422-6/877_{photo_id}_1_n.png?stp=dst-jpg"
+    return f'"image":{{"height":{height},"width":{width},"uri":"{uri}"}},"id":"{photo_id}"}}'
 
 
 def test_extract_images_dedupes_and_orders():
@@ -24,14 +22,16 @@ def test_extract_images_dedupes_and_orders():
 
 
 def test_extract_images_handles_viewer_image_key():
-    page = ('"viewer_image":{"height":900,"width":600,"uri":'
-            '"https://scontent.test.fbcdn.net/a.jpg?b=1"},"id":"42"')
+    page = (
+        '"viewer_image":{"height":900,"width":600,"uri":'
+        '"https://scontent.test.fbcdn.net/a.jpg?b=1"},"id":"42"'
+    )
     images = extract_images(deescape(page))
     assert images[0].image_id == "42"
 
 
 def test_deescape_unifies_escaped_payloads():
-    assert '"story_fbid":["9"' in deescape(r'\"story_fbid\":[\"9\"')
+    assert '"story_fbid":["9"' in deescape(r"\"story_fbid\":[\"9\"")
 
 
 def test_content_type_wins_over_url_extension():
@@ -53,9 +53,9 @@ def test_detect_platform():
 
 def test_originals_url_needs_three_hex_segments():
     from meta_images.core.pinterest import _originals_url
+
     sig = "f2a1b843b718e927bc19db56635382f0"
-    assert _originals_url(sig) == (
-        "https://i.pinimg.com/originals/f2/a1/b8/" + sig + ".jpg")
+    assert _originals_url(sig) == ("https://i.pinimg.com/originals/f2/a1/b8/" + sig + ".jpg")
 
 
 def test_validate_accepts_real_post_urls():
@@ -99,11 +99,19 @@ def test_validate_rejects_junk_before_any_request():
 
 
 def test_naming_and_paths():
-    post = Post(platform="facebook", source_url="", canonical_url="",
-                author="some.page", post_id="122180468162651336")
+    post = Post(
+        platform="facebook",
+        source_url="",
+        canonical_url="",
+        author="some.page",
+        post_id="122180468162651336",
+    )
     directory = post_dir(Path("downloads"), post)
-    assert str(directory).replace("\\", "/").endswith(
-        "downloads/facebook/some.page/122180468162651336")
+    assert (
+        str(directory)
+        .replace("\\", "/")
+        .endswith("downloads/facebook/some.page/122180468162651336")
+    )
     assert sanitize("weird/name!!") == "weird_name"
 
 
@@ -115,6 +123,7 @@ def test_filename_for():
 def test_adapters_satisfy_extractor_contract():
     from meta_images.core.extractor import Extractor
     from meta_images.core.registry import PARSERS
+
     for key, adapter in PARSERS.items():
         assert isinstance(adapter, Extractor), key
-        assert adapter.PLATFORM == key
+        assert key == adapter.PLATFORM
