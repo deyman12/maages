@@ -24,7 +24,7 @@
 | Python format | `ruff format --check src tests main.py` | repo was normalized once (P3.1) |
 | Types | `mypy` | strict on the domain + application core (8 files listed in `pyproject.toml`); legacy modules excluded per-module — convert one at a time, never widen the exclusion |
 | Compile | `python -m compileall -q src main.py` | |
-| Tests | `python -m pytest tests/ -q` | 177 offline cases, no network (HTTP tests need the `server` extra: `pip install ".[server]"` — `requirements-dev.txt` includes it) |
+| Tests | `python -m pytest tests/ -q` | 183 offline cases, no network (HTTP tests need the `server` extra: `pip install ".[server]"` — `requirements-dev.txt` includes it) |
 | Dependency audit | `python -m pip_audit -r requirements.txt` + `npm --prefix web audit --audit-level=high` | vulnerability gates (P3.3); verified 0 findings locally 2026-11-06 |
 | Package | `python -m build` | wheel + sdist must build |
 | Frontend | `npm run typecheck && npm run build` (in `web/`) | build is typecheck-gated |
