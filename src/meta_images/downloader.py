@@ -163,9 +163,25 @@ def _capped_images(post: Post):
     return images
 
 
+def _run(coro):
+    """asyncio.run() from inside a live loop would corrupt the caller's
+    event loop; the async variants exist for that case."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    raise RuntimeError("downloader is synchronous inside an event loop — "
+                       "await download_post_async()/collect_zip_items_async()")
+
+
+async def download_post_async(post: Post, root, workers: int = 4):
+    _check_workers(workers)
+    return await _download_post(post, root, workers)
+
+
 def download_post(post: Post, root, workers: int = 4):
     _check_workers(workers)
-    return asyncio.run(_download_post(post, root, workers))
+    return _run(_download_post(post, root, workers))
 
 
 def _check_workers(workers: int) -> None:
@@ -206,7 +222,12 @@ async def _collect_zip(post: Post, workers: int):
     return items
 
 
+async def collect_zip_items_async(post: Post, workers: int = 4):
+    _check_workers(workers)
+    return await _collect_zip(post, workers)
+
+
 def collect_zip_items(post: Post, workers: int = 4):
     """Fetch every image of a post into memory (for the web API)."""
     _check_workers(workers)
-    return asyncio.run(_collect_zip(post, workers))
+    return _run(_collect_zip(post, workers))
