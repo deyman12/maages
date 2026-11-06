@@ -37,6 +37,10 @@ local server and needs Playwright; it is not part of the offline suite.
 - Conventional commits (`feat(scope):`, `fix(security):`, `chore:`);
   user-visible changes get a `CHANGELOG.md` entry and a version bump in
   `pyproject.toml`, `src/meta_images/__init__.py` and `web/package.json`.
+  All three declare the same `X.Y.Z`; `web/package.json` is an internal
+  (`"private": true`) package — its version tracks the app release and is
+  never published independently. The release workflow validates this
+  consistency before anything is tagged.
 - Never commit personal post URLs, cookies, tokens, downloaded media or
   `reports/` scratch files — they belong to the gitignore list.
 - Keep the Python import package `meta_images` and the distribution

@@ -1,3 +1,9 @@
+# GitHub Pages (P3.4): static frontend only. The Python API and the
+# Cloudflare Worker are deployed independently (docs/deployment.md);
+# nothing here bundles backend configuration or secrets.
+# Build-time configuration is supplied as workflow env below; any
+# VITE_* value ends up public inside the bundle by design — never a
+# secret. For a remote API, add VITE_API_BASE to the build step's env.
 name: Deploy web UI to GitHub Pages
 
 on:
@@ -25,7 +31,17 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
-      - run: npm run build
+      # Site lives at https://<owner>.github.io/maages/ — asset base must
+      # match, and the artifact is verified before upload.
+      - name: Build for /maages/ base path
+        run: npm run build
+        env:
+          VITE_BASE: /maages/
+      - name: Verify asset URLs use the Pages base path
+        run: |
+          grep -q '/maages/assets/' dist/index.html || {
+            echo "ERROR: dist/index.html does not reference /maages/assets/";
+            exit 1; }
       - uses: actions/upload-pages-artifact@v3
         with: { path: web/dist }
 

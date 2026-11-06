@@ -1,0 +1,112 @@
+# Release readiness (P3.5): tag-driven VALIDATION only.
+# Pushing a valid `vX.Y.Z` tag re-runs every CI gate, checks the tag
+# against pyproject/__version__/web manifest/CHANGELOG, and builds the
+# wheel, sdist and Pages-ready frontend artifact.
+# A GitHub Release is created ONLY when the repository owner explicitly
+# sets the repo/custom variable RELEASE_PUBLISH to "true" — creating
+# tags or publishing is not part of any automated flow here, and this
+# repository has no remote configured, so nothing runs until published.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify tag format and version consistency
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if ! echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::release tag must be vX.Y.Z (got $TAG)"; exit 1
+          fi
+          VER="${TAG#v}"
+          PYVER=$(grep -m1 '^version' pyproject.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          INITVER=$(python -c "import sys; sys.path.insert(0,'src'); import meta_images; print(meta_images.__version__)")
+          WEBVER=$(node -p "require('./web/package.json').version")
+          for pair in "pyproject:$PYVER" "__init__:$INITVER" "web manifest:$WEBVER"; do
+            got="${pair#*:}"
+            if [ "$got" != "$VER" ]; then
+              echo "::error::${pair%%:*} version $got does not match tag $VER"; exit 1
+            fi
+          done
+          if ! grep -Eq "^## \[$VER\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no [$VER] section"; exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -r requirements-dev.txt
+
+      - name: Python gates (same commands as CI)
+        run: |
+          ruff check src tests main.py
+          ruff format --check src tests main.py
+          mypy
+          python -m pytest tests/ -q
+          python -m build --outdir dist .
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Frontend gates (same commands as CI)
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm run test:parity
+          npm run test:zip
+          npm run test:worker
+
+      - name: Generate release notes from CHANGELOG section
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME#v}"
+          awk -v hdr="[$VER]" '
+            /^## \[/ { keep = (substr($0, 4, length(hdr)) == hdr) }
+            keep { print }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-candidates
+          path: |
+            dist/
+            release-notes.md
+
+  publish:
+    # Opt-in ONLY: enabled when the owner sets RELEASE_PUBLISH=true.
+    needs: validate
+    if: github.ref_type == 'tag' && vars.RELEASE_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release-candidates, path: out }
+      - name: Create GitHub Release from validated artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file out/release-notes.md \
+            out/dist/*.whl out/dist/*.tar.gz
