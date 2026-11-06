@@ -35,17 +35,37 @@ export function zipName(posts: Post[]): string {
   return `maages_batch_${posts.length}posts_${images}images.zip`;
 }
 
+export interface ZipFailure {
+  post: string;
+  imageId: string;
+  index: number;
+  reason: string;
+}
+
+export interface ZipBuildResult {
+  blob: Blob;
+  ok: number;
+  failed: number;
+  failures: ZipFailure[];
+  cancelled: boolean;
+}
+
 export async function buildZip(
   posts: Post[],
   fetchBlob: (uri: string) => Promise<Blob>,
   onProgress?: (done: number, total: number) => void,
-): Promise<Blob> {
+  shouldContinue?: () => boolean,
+): Promise<ZipBuildResult> {
   const zip = new JSZip();
   const jobs: Promise<void>[] = [];
+  const failures: ZipFailure[] = [];
+  const usedNames = new Set<string>();
   let total = 0, done = 0;
+  let cancelled = false;
   for (const post of posts) {
     if (post.error || !post.images.length) continue;
-    const folder = zip.folder(postFolder(post))!;
+    const folderPath = postFolder(post);
+    const folder = zip.folder(folderPath)!;
     folder.file("_metadata.json", JSON.stringify({
       platform: post.platform, author: post.author, post: post.postId,
       sourceUrl: post.sourceUrl, caption: post.caption, likes: post.likes,
@@ -54,15 +74,47 @@ export async function buildZip(
     for (const image of post.images) {
       total += 1;
       jobs.push((async () => {
-        const blob = await fetchBlob(image.uri);
-        folder.file(imageFileName(image, extFromContentType(blob.type)), blob);
-        done += 1;
-        onProgress?.(done, total);
-      })().catch(() => {}));
+        if (shouldContinue && !shouldContinue()) {
+          cancelled = true;
+          failures.push({ post: post.postId, imageId: image.id,
+                          index: image.index, reason: "cancelled" });
+        } else {
+          try {
+            const blob = await fetchBlob(image.uri);
+            folder.file(uniqueName(usedNames, folderPath,
+                                   imageFileName(image,
+                                                 extFromContentType(blob.type))),
+                        blob);
+            done += 1;
+          } catch (err: any) {
+            failures.push({ post: post.postId, imageId: image.id,
+                            index: image.index,
+                            reason: String(err?.message || err) });
+          }
+        }
+        onProgress?.(done + failures.length, total);
+      })());
     }
   }
   await Promise.all(jobs);
-  return zip.generateAsync({ type: "blob", compression: "STORE" });
+  const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+  return {
+    blob, ok: done, failed: failures.length, failures, cancelled,
+  };
+}
+
+// Never let two images silently overwrite each other inside the archive.
+export function uniqueName(used: Set<string>, folderPath: string,
+                           name: string): string {
+  let candidate = name, dup = 1;
+  while (used.has(folderPath + "/" + candidate)) {
+    const dot = name.lastIndexOf(".");
+    const base = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot + 1) : "dat";
+    candidate = `${base}.dup${dup++}.${ext}`;
+  }
+  used.add(folderPath + "/" + candidate);
+  return candidate;
 }
 
 export function saveBlob(blob: Blob, name: string): void {

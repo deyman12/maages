@@ -196,10 +196,13 @@ export function createEngine(
         try { msg = (await resp.json()).detail || msg; } catch { /* keep */ }
         throw new Error(msg);
       }
+      const body = await resp.blob();
       return {
-        blob: await resp.blob(),
+        blob: body,
         filename: filenameFromDisposition(resp.headers.get("Content-Disposition"))
           || "maages_download.zip",
+        failed: parseInt(resp.headers.get("X-Zip-Errors") || "0", 10) || 0,
+        cancelled: false,
       };
     }
     if (mode === "relay") {
@@ -207,8 +210,13 @@ export function createEngine(
       const { posts } = await parse(valid, source);
       const packed = posts.filter((p) => !p.error && p.images.length);
       if (!packed.length) throw new Error("No images found to pack.");
-      const blob = await buildZip(packed, (u) => relayBlob(relay, u), onProgress);
-      return { blob, filename: zipName(packed) };
+      const res = await buildZip(packed, (u) => relayBlob(relay, u),
+                                onProgress);
+      if (res.ok === 0) {
+        throw new Error("Every image fetch failed — nothing packed.");
+      }
+      return { blob: res.blob, filename: zipName(packed),
+               failed: res.failed, cancelled: res.cancelled };
     }
     throw new Error("No backend available");
   }

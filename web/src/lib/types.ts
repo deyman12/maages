@@ -47,6 +47,8 @@ export interface ParseResult {
 export interface ZipResult {
   blob: Blob;
   filename: string;
+  failed: number;   // images omitted from the archive (partial success)
+  cancelled: boolean;
 }
 
 export interface PlatProgress {

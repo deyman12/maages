@@ -158,8 +158,15 @@ export default function App() {
     const targets = list || validUrls;
     addHistory(targets); setHistoryCount(listHistory().length);
     try {
-      const { blob, filename } = await engine.zip(targets, source);
+      const { blob, filename, failed, cancelled } = await engine.zip(targets, source);
+      if (cancelled) {
+        setError("ZIP cancelled — nothing was saved.");
+        return;
+      }
       saveBlob(blob, filename);
+      if (failed > 0) {
+        setError(`ZIP incomplete — ${failed} image(s) could not be fetched.`);
+      }
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally { setBusy(""); }
