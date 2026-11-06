@@ -17,6 +17,19 @@ import type {
 const SERVER_KEY = "mi.serverBase";
 const RELAY_KEY = "mi.relay";
 
+const NO_BACKEND = "No backend available — run `python main.py --server`, "
+  + "or set the API base / a personal relay URL in Settings.";
+
+// Build-time configuration (Vite client env — always public; put no
+// secrets here). VITE_API_BASE points a deployed UI at a remote backend.
+// Static member access only: Vite does not substitute dynamic keys.
+function envValue(key: "VITE_API_BASE" | "VITE_RELAY_URL"): string {
+  const v: unknown = key === "VITE_API_BASE"
+    ? import.meta.env.VITE_API_BASE
+    : import.meta.env.VITE_RELAY_URL;
+  return typeof v === "string" ? v.trim() : "";
+}
+
 // ---------- runtime validation for untrusted server payloads (P2.7) ----------
 // Wire shapes are declared in types.ts (ServerParseDto); these readers turn
 // unknown JSON into those DTOs, degrading junk to defaults instead of
@@ -76,7 +89,9 @@ function normalizeServerPost(raw: unknown): Post {
 }
 
 export function getRelay(): string {
-  return localStorage.getItem(RELAY_KEY) || "";
+  // Per-user setting wins; VITE_RELAY_URL is the deployment-wide default
+  // baked at build time (relay URLs are public info, never a secret).
+  return localStorage.getItem(RELAY_KEY) || envValue("VITE_RELAY_URL") || "";
 }
 
 export function setRelay(tpl: string): void {
@@ -98,9 +113,13 @@ export async function probeServer(base: string | null | undefined): Promise<bool
 }
 
 // Returns "" for same-origin, an absolute base for a configured server, or null.
+// The API endpoint is never *assumed* to be the page origin: every candidate,
+// including the origin and a build-time VITE_API_BASE, must answer /api/health.
 export async function findServer(): Promise<string | null> {
   const saved = localStorage.getItem(SERVER_KEY);
-  const candidates = [saved, window.location.origin.startsWith("http")
+  const envBase = envValue("VITE_API_BASE");
+  const candidates = [saved, envBase || null,
+    window.location.origin.startsWith("http")
     ? window.location.origin : null, "http://127.0.0.1:8765"]
     .filter((v): v is string => !!v && v !== "null");
   for (const c of candidates) {
@@ -238,7 +257,7 @@ export function createEngine(
           }
         }
       } else {
-        throw new Error("No backend available");
+        throw new Error(NO_BACKEND);
       }
     }
     return { posts, rejected };
@@ -286,7 +305,7 @@ export function createEngine(
       return { blob: res.blob, filename: zipName(packed),
                failed: res.failed, cancelled: res.cancelled };
     }
-    throw new Error("No backend available");
+    throw new Error(NO_BACKEND);
   }
 
   function downloadHref(post: Post, image: ImageRef): string | null {
