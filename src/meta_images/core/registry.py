@@ -4,14 +4,21 @@ import logging
 import re
 
 from . import facebook, instagram, pinterest, threads
+from .extractor import Extractor
 from .http import new_session
 from .models import Post
 from .validation import validate_url
 
 LOG = logging.getLogger("meta_images.registry")
 
-PARSERS = {"facebook": facebook, "threads": threads,
-           "instagram": instagram, "pinterest": pinterest}
+PARSERS: dict[str, Extractor] = {
+    "facebook": facebook, "threads": threads,
+    "instagram": instagram, "pinterest": pinterest}
+
+# Registry keys and adapter identities must agree (P2.2).
+for _key, _adapter in PARSERS.items():
+    if _adapter.PLATFORM != _key:  # type: ignore[attr-defined]
+        raise ImportError("extractor identity mismatch: " + _key)
 
 
 def detect_platform(url: str) -> str | None:

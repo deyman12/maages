@@ -15,6 +15,8 @@ from .models import ImageRef, Post
 
 LOG = logging.getLogger("meta_images.instagram")
 
+
+PLATFORM = "instagram"  # Extractor contract (P2.2)
 SCRIPT_RE = re.compile(
     r'<script[^>]+type="application/json"[^>]*>(.*?)</script>', re.S)
 CODE_RE = re.compile(r"instagram\.com/(?:p|reel|reels)/([A-Za-z0-9_-]+)")

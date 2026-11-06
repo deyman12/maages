@@ -20,6 +20,8 @@ from .models import ImageRef, Post
 
 LOG = logging.getLogger("meta_images.pinterest")
 
+
+PLATFORM = "pinterest"  # Extractor contract (P2.2)
 RELAY_RE = re.compile(
     r'<script data-relay-completed-request="true"[^>]*>(.*?)</script>', re.S)
 PAYLOAD_RE = re.compile(r'\("([^"]*)",\s*(\{.*\})\);', re.S)

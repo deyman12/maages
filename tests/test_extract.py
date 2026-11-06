@@ -110,3 +110,11 @@ def test_naming_and_paths():
 def test_filename_for():
     image = ImageRef(image_id="122180467790651336", index=3, uri="x")
     assert filename_for(image, "jpg") == "122180467790651336_03.jpg"
+
+
+def test_adapters_satisfy_extractor_contract():
+    from meta_images.core.extractor import Extractor
+    from meta_images.core.registry import PARSERS
+    for key, adapter in PARSERS.items():
+        assert isinstance(adapter, Extractor), key
+        assert adapter.PLATFORM == key

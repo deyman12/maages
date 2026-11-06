@@ -14,6 +14,8 @@ from .models import ImageRef, Post
 
 LOG = logging.getLogger("meta_images.facebook")
 
+
+PLATFORM = "facebook"  # Extractor contract (P2.2)
 IMAGE_RE = re.compile(
     r'"(?:viewer_)?image":\{"height":(\d+),"width":(\d+),'
     r'"uri":"(https://scontent[^"]+)"\},"id":"(\d+)"'

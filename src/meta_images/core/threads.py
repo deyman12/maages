@@ -13,6 +13,8 @@ from .models import ImageRef, Post
 
 LOG = logging.getLogger("meta_images.threads")
 
+
+PLATFORM = "threads"  # Extractor contract (P2.2)
 CODE_RE = re.compile(r'"thread_id":"gid://ig/([A-Za-z0-9]+)')
 USERNAME_RE = re.compile(r'"username":"([^"]+)')
 LIKE_RE = re.compile(r'"like_count":(\d+)')
