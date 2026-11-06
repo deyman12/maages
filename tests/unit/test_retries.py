@@ -119,3 +119,66 @@ def test_retry_after_http_date():
     future = datetime.now(timezone.utc) + timedelta(seconds=10)
     got = retries.retry_after_seconds(format_datetime(future))
     assert got is not None and 5 <= got <= 30
+
+
+# ---- page transport (client.http_get) — same policy, synchronous side ----
+
+
+class SyncScriptedSession:
+    def __init__(self, script):
+        self.script = list(script)
+        self.calls = []
+
+    def get(self, url, **kw):
+        self.calls.append(url)
+        entry = self.script.pop(0)
+        if isinstance(entry, BaseException):
+            raise entry
+        return entry
+
+
+def run_http_get(script):
+    from meta_images.infrastructure.http import client
+
+    session = SyncScriptedSession(script)
+    waits = []
+
+    def sleep(seconds):
+        waits.append(seconds)
+
+    resp = client.http_get(
+        session, "https://pinterest.example/pin/1/", sleep=sleep, rng=lambda: 0.0
+    )
+    return resp, session.calls, waits
+
+
+def test_http_get_permanent_status_fails_fast():
+    resp, calls, waits = run_http_get([Resp(404, content=b"x" * 2000)])
+    assert resp is None and len(calls) == 1 and waits == []
+
+
+def test_http_get_429_honours_retry_after_then_succeeds():
+    good = Resp(200, content=b"z" * 5000)
+    resp, calls, waits = run_http_get([Resp(429, content=b"t", headers={"Retry-After": "2"}), good])
+    assert resp is good and len(calls) == 2 and waits == [2.0]
+
+
+def test_http_get_5xx_backs_off_exponentially():
+    resp, calls, waits = run_http_get([Resp(503, content=b"t")] * 3)
+    assert resp is None and len(calls) == 3 and waits == [0.5, 1.0]
+
+
+def test_http_get_transient_exception_is_retried():
+    good = Resp(200, content=b"z" * 5000)
+    resp, calls, waits = run_http_get([cex.ConnectTimeout("slow"), good])
+    assert resp is good and len(calls) == 2 and waits == [0.5]
+
+
+def test_http_get_tiny_200_page_retries_then_gives_up():
+    resp, calls, waits = run_http_get([Resp(200, content=b"shell")])
+    assert resp is None and len(calls) == 3 and waits == [0.5, 1.0]
+
+
+def test_http_get_unexpected_exception_still_bounded():
+    resp, calls, waits = run_http_get([ValueError("weird")] * 3)
+    assert resp is None and len(calls) == 3 and waits == [0.5, 1.0]

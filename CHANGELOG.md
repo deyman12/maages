@@ -14,6 +14,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **CI/release gates:** dependency vulnerability audits — `pip-audit`
   over the runtime requirements and `npm audit --audit-level=high`
   over the frontend lockfile (both verified clean locally).
+- **Pinterest upstream flakiness fix (owner-approved):** the shared
+  page-fetch transport now uses the same typed retry policy as image
+  downloads — transient 429/5xx and connection errors back off
+  (exponential + jitter, `Retry-After` honored, capped at 30s),
+  permanent statuses fail fast, tiny shell-page bodies stay bounded.
+  Six deterministic transport tests added (suite now 183).
 ### Internal
 - Source tree, tests, frontend and docs re-laid to the documented
   target architecture (`domain/ application/ infrastructure/
