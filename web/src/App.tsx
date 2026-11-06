@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   FiSun, FiMoon, FiDownloadCloud, FiPackage, FiSettings, FiX, FiRefreshCw,
-  FiAlertCircle, FiServer, FiZap, FiClock, FiGithub, FiList, FiGrid,
+  FiAlertCircle, FiClock, FiGithub, FiList, FiGrid, FiZap,
 } from "react-icons/fi";
 import { FaCopyright, FaImages, FaListAlt } from "react-icons/fa";
 import { SiFacebook, SiThreads, SiInstagram, SiPinterest } from "react-icons/si";
 import type { IconType } from "react-icons";
-import { createEngine, findServer, probeServer, connectServer, getRelay, setRelay } from "./lib/engine";
 import { classifyUrl } from "./lib/validate";
-import { saveBlob } from "./lib/zip";
-import { addHistory, listHistory } from "./lib/history";
-import type { PlatProgress, Platform, Post, ProgressState, ViewStyle } from "./lib/types";
-import { VIEW_ORDER, loadViewStyle } from "./lib/types";
+import type { Platform, ViewStyle } from "./lib/types";
+import { useTheme } from "./lib/useTheme";
+import { useViewStyle } from "./lib/useViewStyle";
+import { useConnection } from "./lib/useConnection";
+import { useHistory } from "./lib/useHistory";
+import { useExtraction } from "./lib/useExtraction";
+import { useDownloads } from "./lib/useDownloads";
 import PostCard from "./PostCard";
 import HistoryModal from "./HistoryModal";
 import ProgressSection from "./ProgressSection";
+import SettingsModal from "./SettingsModal";
 
 const SOURCES: { key: Platform | null; label: string; icon: IconType }[] = [
   { key: null, label: "Auto", icon: FiZap },
@@ -31,47 +34,21 @@ const VIEW_META: Record<ViewStyle, { label: string; icon: IconType }> = {
   grid: { label: "Grid", icon: FiGrid },
 };
 
-function useTheme(): [boolean, (d: boolean) => void] {
-  const [dark, setDark] = useState(() =>
-    document.documentElement.classList.contains("dark"));
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("mi.theme", dark ? "dark" : "light");
-  }, [dark]);
-  return [dark, setDark];
-}
-
 export default function App() {
   const [dark, setDark] = useTheme();
+  const { view, cycleView } = useViewStyle();
+  const { serverBase, relay, engine, refreshConnection,
+    applyBackend, applyRelay } = useConnection();
+  const history = useHistory();
+
   const [urlsText, setUrlsText] = useState("");
   const [source, setSource] = useState<Platform | null>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [prog, setProg] = useState<ProgressState | null>(null);
-  const [view, setView] = useState<ViewStyle>(loadViewStyle);
-  useEffect(() => { localStorage.setItem("mi.viewStyle", view); }, [view]);
-  const cycleView = () =>
-    setView((v) => VIEW_ORDER[(VIEW_ORDER.indexOf(v) + 1) % VIEW_ORDER.length]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [serverBase, setServerBase] = useState<string | null | undefined>(undefined); // undefined = probing
-  const [relay, setRelayTpl] = useState(() => getRelay());
   const [showSettings, setShowSettings] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [historyCount, setHistoryCount] = useState(() => listHistory().length);
   const [serverDraft, setServerDraft] = useState("");
   const [relayDraft, setRelayDraft] = useState(relay);
-
-  const refreshConnection = useCallback(async () => {
-    const found = await findServer();
-    setServerBase(found);
-    return found;
-  }, []);
-
-  useEffect(() => { refreshConnection(); }, [refreshConnection]);
-
-  const engine = useMemo(
-    () => createEngine({ serverBase: serverBase ?? null, relay }),
-    [serverBase, relay]);
 
   const urls = useMemo(
     () => urlsText.split(/[\n,\s]+/).map((u) => u.trim()).filter((u) => u.startsWith("http")),
@@ -82,6 +59,18 @@ export default function App() {
   const validCount = classified.filter((c) => c.valid).length;
   const validUrls = useMemo(
     () => classified.filter((c) => c.valid).map((c) => c.url), [classified]);
+
+  const extraction = useExtraction({
+    source, validUrls, validCount, classified, relay,
+    refreshConnection,
+    recordHistory: history.record, setError, setBusy,
+  });
+  const { doZip } = useDownloads({
+    engine, source, validUrls,
+    recordHistory: history.record, setError, setBusy,
+  });
+  const { posts, prog } = extraction;
+
   const invalid = classified.filter((c) => !c.valid);
   const imageTotal = useMemo(
     () => posts.reduce((n, p) => n + (p.images?.length || 0), 0), [posts]);
@@ -94,95 +83,9 @@ export default function App() {
 
   const viewMeta = VIEW_META[view];
 
-  async function doFetch() {
-    if (!validCount) { setError(validUrls.length ? "None of the pasted URLs are valid post links." : "Paste at least one post URL."); return; }
-    setError(""); setBusy("Fetching posts…");
-    addHistory(validUrls); setHistoryCount(listHistory().length);
-
-    const perPlat: Partial<Record<Platform, PlatProgress>> = {};
-    for (const c of classified) {
-      if (c.valid && c.platform) {
-        const st = perPlat[c.platform] || (perPlat[c.platform] = { total: 0, ok: 0, failed: 0 });
-        st.total += 1;
-      }
-    }
-    setProg({
-      phase: "running", total: validCount, done: 0, failed: 0, images: 0,
-      startedAt: Date.now(), finishedAt: null, current: null, perPlat,
-    });
-
-    const bump = (platform: Platform | null, ok: boolean, imgs: number) =>
-      setProg((p) => {
-        if (!p) return p;
-        const pp = { ...p.perPlat };
-        if (platform && pp[platform]) {
-          pp[platform] = { ...pp[platform],
-            ok: pp[platform].ok + (ok ? 1 : 0),
-            failed: pp[platform].failed + (ok ? 0 : 1) };
-        }
-        return { ...p, done: p.done + 1, failed: p.failed + (ok ? 0 : 1),
-          images: p.images + imgs, perPlat: pp, current: null };
-      });
-
-    const collected: Post[] = [];
-    try {
-      const found = await refreshConnection();
-      const active = createEngine({ serverBase: found ?? null, relay });
-      // One request per URL so the progress section gets real per-URL events.
-      for (const url of validUrls) {
-        const plat = classifyUrl(url, source).platform;
-        setProg((p) => (p ? { ...p, current: { url, platform: plat } } : p));
-        try {
-          const { posts: result } = await active.parse([url], source);
-          const p0 = result[0];
-          const ok = !!p0 && !p0.error;
-          collected.push(...result);
-          bump(plat, ok, p0?.images?.length || 0);
-        } catch {
-          bump(plat, false, 0);
-        }
-      }
-      setPosts(collected);
-      if (collected.length && collected.every((p) => p.error)) {
-        setError("None of the posts could be parsed — see cards below.");
-      }
-      setProg((p) => (p ? { ...p, phase: "done", finishedAt: Date.now(), current: null } : p));
-    } catch (err: any) {
-      setError(String(err?.message || err));
-      setProg(null);
-    } finally { setBusy(""); }
-  }
-
-  async function doZip(list?: string[]) {
-    setError(""); setBusy("Building ZIP…");
-    const targets = list || validUrls;
-    addHistory(targets); setHistoryCount(listHistory().length);
-    try {
-      const { blob, filename, failed, cancelled } = await engine.zip(targets, source);
-      if (cancelled) {
-        setError("ZIP cancelled — nothing was saved.");
-        return;
-      }
-      saveBlob(blob, filename);
-      if (failed > 0) {
-        setError(`ZIP incomplete — ${failed} image(s) could not be fetched.`);
-      }
-    } catch (err: any) {
-      setError(String(err?.message || err));
-    } finally { setBusy(""); }
-  }
-
   function applySettings() {
-    const base = serverDraft.trim().replace(/\/+$/, "");
-    if (base) {
-      connectServer(base);
-      probeServer(base).then((ok) => setServerBase(ok ? base : null));
-    } else {
-      connectServer(null);
-      refreshConnection();
-    }
-    setRelay(relayDraft.trim());
-    setRelayTpl(relayDraft.trim());
+    applyBackend(serverDraft);
+    applyRelay(relayDraft.trim());
     setShowSettings(false);
   }
 
@@ -243,7 +146,7 @@ export default function App() {
             </div>
             <div className="ml-auto flex gap-2">
               <button className="neu-btn px-3 py-1.5 sm:px-4 sm:py-2.5 text-xs font-semibold flex items-center gap-2"
-                onClick={doFetch} disabled={!!busy} aria-label="Fetch">
+                onClick={extraction.doFetch} disabled={!!busy} aria-label="Fetch">
                 {busy ? <FiRefreshCw className="animate-spin w-4 h-4" /> : <FiDownloadCloud className="w-4 h-4" />}
                 <span className="hidden sm:inline">{busy || "Fetch"}</span>
               </button>
@@ -281,7 +184,7 @@ export default function App() {
               <button className="flex items-center gap-1.5 text-[11px] text-muted hover:text-accent transition"
                 onClick={() => setShowHistory(true)} aria-label="Open URL history">
                 <FiClock className="w-3.5 h-3.5" />
-                History{historyCount > 0 ? ` (${historyCount})` : ""}
+                History{history.count > 0 ? ` (${history.count})` : ""}
               </button>
             </div>
           </div>
@@ -335,31 +238,14 @@ export default function App() {
 
       {showHistory && (
         <HistoryModal onClose={() => setShowHistory(false)}
-          onCleared={() => setHistoryCount(0)} />
+          onCleared={history.cleared} />
       )}
 
       {showSettings && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setShowSettings(false)}>
-          <div className="neu w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <h2 className="font-bold flex items-center gap-2"><FiServer /> Backend</h2>
-            <label className="block text-xs text-muted space-y-1.5">
-              Local server URL (leave empty to auto-detect)
-              <input className="neu-inset-sm w-full p-3 text-sm outline-none bg-transparent"
-                placeholder="http://127.0.0.1:8765"
-                value={serverDraft} onChange={(e) => setServerDraft(e.target.value)} />
-            </label>
-            <label className="block text-xs text-muted space-y-1.5">
-              Personal relay template (optional, {'{url}'} = encoded target)
-              <input className="neu-inset-sm w-full p-3 text-sm outline-none bg-transparent"
-                placeholder="https://your-worker.workers.dev/?url={url}"
-                value={relayDraft} onChange={(e) => setRelayDraft(e.target.value)} />
-            </label>
-            <div className="flex justify-end gap-2 pt-1">
-              <button className="neu-btn px-4 py-2 text-sm" onClick={() => setShowSettings(false)}>Cancel</button>
-              <button className="neu-btn px-4 py-2 text-sm text-accent font-semibold" onClick={applySettings}>Apply</button>
-            </div>
-          </div>
-        </div>
+        <SettingsModal
+          serverDraft={serverDraft} relayDraft={relayDraft}
+          onServerChange={setServerDraft} onRelayChange={setRelayDraft}
+          onClose={() => setShowSettings(false)} onApply={applySettings} />
       )}
     </div>
   );
