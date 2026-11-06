@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-meta-images = "meta_images.cli:main"
+meta-images = "meta_images.interfaces.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -34,36 +34,35 @@ select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "RET"]
 
 [tool.mypy]
 python_version = "3.10"
-# P3.1 scope: the domain + application layer agreed for typed checking.
-# Legacy parsers/transport stay out until they are deliberately converted;
-# this exclusion is tracked, not a way to hide failures silently.
+# P3.1 scope: the domain + application layer agreed for typed checking
+# (paths follow the §2 architecture layout). Legacy
+# parsers/transport/CLI stay out until deliberately converted; this
+# exclusion is tracked, not a way to hide failures silently.
 files = [
-    "src/meta_images/core/models.py",
-    "src/meta_images/core/validation.py",
-    "src/meta_images/core/extractor.py",
-    "src/meta_images/services.py",
+    "src/meta_images/domain/enums.py",
+    "src/meta_images/domain/exceptions.py",
+    "src/meta_images/domain/models/post.py",
+    "src/meta_images/domain/contracts/url_validation.py",
+    "src/meta_images/domain/contracts/extractor.py",
+    "src/meta_images/application/dto/archive.py",
+    "src/meta_images/application/services/extraction.py",
+    "src/meta_images/application/services/archive.py",
 ]
 strict = true
 
 # Temporary documented exclusions (P3.1): legacy transport/persistence
 # modules are untyped; they join the strict set only via deliberate
 # conversion, one module at a time. This is scope control, not error hiding:
-# the four files listed above are checked strictly.
+# the files listed above are checked strictly.
 [[tool.mypy.overrides]]
 module = [
-    "meta_images.core.facebook",
-    "meta_images.core.threads",
-    "meta_images.core.instagram",
-    "meta_images.core.pinterest",
-    "meta_images.core.registry",
-    "meta_images.core.http",
-    "meta_images.core.netguard",
-    "meta_images.core.retries",
-    "meta_images.core.limits",
-    "meta_images.downloader",
-    "meta_images.storage",
-    "meta_images.cli",
-    "meta_images.api.*",
+    "meta_images",
+    "meta_images.__main__",
+    "meta_images.config",
+    "meta_images.infrastructure.*",
+    "meta_images.interfaces.*",
+    "meta_images.application.services.downloading",
+    "meta_images.application.services.common",
 ]
 ignore_errors = true
 
