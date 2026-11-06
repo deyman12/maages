@@ -1,5 +1,5 @@
 // P2.8 — TypeScript side of the shared URL-validation contract corpus.
-// Runs tests/fixtures/url_cases.json against web/src/lib/validate.ts.
+// Runs tests/fixtures/url_cases.json against web/src/services/validate.ts.
 // The Python side is tests/test_url_parity.py (same file, same cases).
 // Run: node web/scripts/test-parity.mjs
 
@@ -19,7 +19,7 @@ mkdirSync(outDir, { recursive: true });
 const tsc = join(webRoot, "node_modules", ".bin",
                  process.platform === "win32" ? "tsc.cmd" : "tsc");
 const compiled = spawnSync(tsc, [
-  join(webRoot, "src", "lib", "validate.ts"),
+  join(webRoot, "src", "services", "validate.ts"),
   "--ignoreConfig", "--module", "esnext", "--target", "es2022",
   "--moduleResolution", "bundler", "--outDir", outDir,
 ], { cwd: webRoot, stdio: "inherit", shell: true });
@@ -29,7 +29,7 @@ if (compiled.status !== 0) {
 }
 
 const { classifyUrl, detectPlatform } =
-  await import(pathToFileURL(join(outDir, "validate.js")).href);
+  await import(pathToFileURL(join(outDir, "services", "validate.js")).href);
 rmSync(outDir, { recursive: true, force: true });
 
 let passed = 0, failed = 0;

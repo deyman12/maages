@@ -1,8 +1,8 @@
 // Result display style: carousel -> compact -> list -> grid, persisted.
 
 import { useEffect, useState } from "react";
-import type { ViewStyle } from "./types";
-import { VIEW_ORDER, loadViewStyle } from "./types";
+import type { ViewStyle } from "../types/types";
+import { VIEW_ORDER, loadViewStyle } from "../types/types";
 
 export function useViewStyle(): { view: ViewStyle; cycleView: () => void } {
   const [view, setView] = useState<ViewStyle>(loadViewStyle);

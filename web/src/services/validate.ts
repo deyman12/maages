@@ -1,7 +1,7 @@
 // Post-URL shape validation — mirrors src/meta_images/core/validation.py.
 // Rejects junk URLs client-side so no request is wasted.
 
-import type { Platform } from "./types";
+import type { Platform } from "../types/types";
 
 export const PATTERNS: Record<Platform, RegExp> = {
   threads: /^https?:\/\/(?:www\.|m\.)?threads\.com\/(?:share\/[A-Za-z0-9_-]+|@[A-Za-z0-9._]+\/post\/[A-Za-z0-9_-]+)\/?(?:[?#].*)?$/,

@@ -8,11 +8,11 @@ import {
   parseThreadsPost, parseInstagramPost, parsePinterestPin, facebookSetUrl,
 } from "./parse";
 import { classifyUrl, detectPlatform } from "./validate";
-import { errorMessage } from "./errors";
+import { errorMessage } from "../lib/errors";
 import type {
   Engine, ImageRef, ParseResult, Platform, Post, ZipResult,
   ServerImageDto, ServerPostDto, ServerErrorDto,
-} from "./types";
+} from "../types/types";
 
 const SERVER_KEY = "mi.serverBase";
 const RELAY_KEY = "mi.relay";
@@ -293,7 +293,7 @@ export function createEngine(
       };
     }
     if (mode === "relay") {
-      const { buildZip, zipName } = await import("./zip");
+      const { buildZip, zipName } = await import("../features/downloads/zip");
       const { posts } = await parse(valid, source);
       const packed = posts.filter((p) => !p.error && p.images.length);
       if (!packed.length) throw new Error("No images found to pack.");

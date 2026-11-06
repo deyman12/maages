@@ -6,18 +6,18 @@ import {
 import { FaCopyright, FaImages, FaListAlt } from "react-icons/fa";
 import { SiFacebook, SiThreads, SiInstagram, SiPinterest } from "react-icons/si";
 import type { IconType } from "react-icons";
-import { classifyUrl } from "./lib/validate";
-import type { Platform, ViewStyle } from "./lib/types";
-import { useTheme } from "./lib/useTheme";
-import { useViewStyle } from "./lib/useViewStyle";
-import { useConnection } from "./lib/useConnection";
-import { useHistory } from "./lib/useHistory";
-import { useExtraction } from "./lib/useExtraction";
-import { useDownloads } from "./lib/useDownloads";
-import PostCard from "./PostCard";
-import HistoryModal from "./HistoryModal";
-import ProgressSection from "./ProgressSection";
-import SettingsModal from "./SettingsModal";
+import { classifyUrl } from "../services/validate";
+import type { Platform, ViewStyle } from "../types/types";
+import { useTheme } from "../lib/useTheme";
+import { useViewStyle } from "../lib/useViewStyle";
+import { useConnection } from "../features/settings/useConnection";
+import { useHistory } from "../features/history/useHistory";
+import { useExtraction } from "../features/extraction/useExtraction";
+import { useDownloads } from "../features/downloads/useDownloads";
+import PostCard from "../features/viewer/PostCard";
+import HistoryModal from "../features/history/HistoryModal";
+import ProgressSection from "../components/ProgressSection";
+import SettingsModal from "../features/settings/SettingsModal";
 
 const SOURCES: { key: Platform | null; label: string; icon: IconType }[] = [
   { key: null, label: "Auto", icon: FiZap },

@@ -2,11 +2,11 @@
 // real per-URL outcomes, with per-platform counters.
 
 import { useState } from "react";
-import { createEngine } from "./engine";
-import { errorMessage } from "./errors";
-import { classifyUrl } from "./validate";
-import type { UrlClassification } from "./validate";
-import type { PlatProgress, Platform, Post, ProgressState } from "./types";
+import { createEngine } from "../../services/engine";
+import { errorMessage } from "../../lib/errors";
+import { classifyUrl } from "../../services/validate";
+import type { UrlClassification } from "../../services/validate";
+import type { PlatProgress, Platform, Post, ProgressState } from "../../types/types";
 
 export interface ExtractionDeps {
   source: Platform | null;

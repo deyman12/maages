@@ -6,7 +6,7 @@ import { join } from "path";
 import {
   parseFacebookImages, parseFacebookMeta, parseThreadsPost, parseInstagramPost,
   parsePinterestPin,
-} from "../src/lib/parse.ts";
+} from "../src/services/parse.ts";
 
 const dir = process.argv[2];
 if (!dir || !existsSync(dir)) {

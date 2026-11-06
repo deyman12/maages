@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   connectServer, createEngine, findServer, getRelay, probeServer, setRelay,
-} from "./engine";
+} from "../../services/engine";
 
 export function useConnection() {
   // undefined = probing, null = no server found

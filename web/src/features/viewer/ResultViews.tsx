@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   FiChevronLeft, FiChevronRight, FiDownload, FiMonitor,
 } from "react-icons/fi";
-import type { Engine, ImageRef, Post } from "./lib/types";
+import type { Engine, ImageRef, Post } from "../../types/types";
 
 interface ViewProps {
   post: Post;

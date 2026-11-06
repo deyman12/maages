@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FiX, FiChevronLeft, FiChevronRight, FiDownload } from "react-icons/fi";
-import type { Engine, Post } from "./lib/types";
+import type { Engine, Post } from "../../types/types";
 
 interface Props {
   post: Post;

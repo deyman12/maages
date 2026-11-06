@@ -4,7 +4,7 @@ import {
 } from "react-icons/fi";
 import { SiFacebook, SiThreads, SiInstagram, SiPinterest } from "react-icons/si";
 import type { IconType } from "react-icons";
-import type { Engine, Post, ViewStyle } from "./lib/types";
+import type { Engine, Post, ViewStyle } from "../../types/types";
 import { CarouselView, ListView, CompactView } from "./ResultViews";
 import Lightbox from "./Lightbox";
 

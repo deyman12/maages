@@ -1,5 +1,5 @@
 // P1.6 — deterministic tests for the relay-mode ZIP builder (no browser).
-// Transpiles web/src/lib/zip.ts to ESM, imports it and asserts structured
+// Transpiles web/src/features/downloads/zip.ts to ESM, imports it and asserts structured
 // success/partial/cancelled behavior. Run: node web/scripts/test-zip.mjs
 
 import { spawnSync } from "node:child_process";
@@ -15,11 +15,11 @@ const webRoot = resolve(here, "..");
 // TypeScript 7 ships no in-process transpile API — compile via the CLI.
 const outDir = join(here, ".tmp-zip");
 mkdirSync(outDir, { recursive: true });
-const outFile = join(outDir, "zip.js");
+const outFile = join(outDir, "features", "downloads", "zip.js");
 const tsc = join(webRoot, "node_modules", ".bin",
                  process.platform === "win32" ? "tsc.cmd" : "tsc");
 const compiled = spawnSync(tsc, [
-  join(webRoot, "src", "lib", "zip.ts"),
+  join(webRoot, "src", "features", "downloads", "zip.ts"),
   join(webRoot, "src", "lib", "errors.ts"),
   "--ignoreConfig", "--module", "esnext", "--target", "es2022",
   "--moduleResolution", "bundler", "--outDir", outDir,
@@ -31,7 +31,8 @@ if (compiled.status !== 0) {
 
 // Node ESM needs explicit extensions; tsc keeps the source specifiers.
 const js = readFileSync(outFile, "utf-8");
-writeFileSync(outFile, js.replace(/from "\.\/errors"/g, 'from "./errors.js"'));
+writeFileSync(outFile, js.replace(/from "(\.[^"]+)"/g,
+  (m, spec) => `from "${spec.endsWith(".js") ? spec : spec + ".js"}"`));
 
 let passed = 0, failedChecks = 0;
 function check(name, cond) {

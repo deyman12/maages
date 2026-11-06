@@ -1,9 +1,9 @@
 // ZIP download workflow: packs the current selection (or an explicit
 // list), saves the blob, and surfaces partial-failure / cancel results.
 
-import { errorMessage } from "./errors";
+import { errorMessage } from "../../lib/errors";
 import { saveBlob } from "./zip";
-import type { Engine, Platform } from "./types";
+import type { Engine, Platform } from "../../types/types";
 
 export interface DownloadDeps {
   engine: Engine;

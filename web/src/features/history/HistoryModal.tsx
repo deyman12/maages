@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import { FiClock, FiCopy, FiCheck, FiDownload, FiTrash2, FiX } from "react-icons/fi";
 import {
   listHistory, clearHistory, historyCsv, historyCsvName, type HistoryEntry,
-} from "./lib/history";
-import { saveBlob } from "./lib/zip";
+} from "./history";
+import { saveBlob } from "../downloads/zip";
 
 interface Props {
   onClose: () => void;

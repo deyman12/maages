@@ -4,7 +4,7 @@ import {
 } from "react-icons/fi";
 import { SiFacebook, SiThreads, SiInstagram, SiPinterest } from "react-icons/si";
 import type { IconType } from "react-icons";
-import type { Platform, ProgressState } from "./lib/types";
+import type { Platform, ProgressState } from "../types/types";
 
 const PLAT_ICON: Record<Platform, IconType> = {
   facebook: SiFacebook, threads: SiThreads, instagram: SiInstagram,

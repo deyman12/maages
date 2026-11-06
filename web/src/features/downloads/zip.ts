@@ -1,6 +1,6 @@
 import JSZip from "jszip";
-import { errorMessage } from "./errors";
-import type { ImageRef, Post } from "./types";
+import { errorMessage } from "../../lib/errors";
+import type { ImageRef, Post } from "../../types/types";
 
 // ZIP packaging for relay mode (server mode packages on the backend).
 // Same folder + file naming as the CLI: <platform>/<author>/<post_id>/<id>_<index>.<ext>

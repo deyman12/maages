@@ -5,7 +5,7 @@
 // Scraped page JSON is treated as unknown and read through the small
 // guarded accessors below (P2.7); nothing trusts a field's type.
 
-import type { ImageRef, Platform } from "./types";
+import type { ImageRef, Platform } from "../types/types";
 
 type JsonObj = Record<string, unknown>;
 
