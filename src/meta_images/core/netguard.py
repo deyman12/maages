@@ -17,9 +17,7 @@ from urllib.parse import urljoin, urlsplit
 ALLOWED_CDN_SUFFIXES = ("fbcdn.net", "cdninstagram.com", "instagram.com",
                         "pinimg.com")
 
-MAX_IMAGE_BYTES = 25 * 1024 * 1024
-MAX_REDIRECTS = 5
-TIMEOUT_SECONDS = 30
+from .limits import MAX_IMAGE_BYTES, MAX_REDIRECTS, TIMEOUT_SECONDS
 
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 

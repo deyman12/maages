@@ -6,21 +6,23 @@ server when the user runs it locally (permissive CORS on /api only).
 """
 
 import asyncio
-import io
 import json
 import logging
+import os
 import re
+import tempfile
 import zipfile
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from .. import __version__
-from ..core import netguard
+from ..core import limits, netguard
 from ..core.models import REFERER_BY_PLATFORM
 from ..core.registry import parse_post
 from ..downloader import collect_zip_items
@@ -32,7 +34,8 @@ DIST_DIR = Path(__file__).resolve().parents[3] / "web" / "dist"
 
 
 class UrlsRequest(BaseModel):
-    urls: list[str] = Field(min_length=1, max_length=50)
+    urls: list[str] = Field(min_length=1,
+                             max_length=limits.MAX_URLS_PER_REQUEST)
     source: str | None = None
 
 
@@ -62,28 +65,67 @@ def _parse_all(urls, source):
 
 
 def _build_zip(urls, source):
-    buf = io.BytesIO()
+    """Stream the archive to a temp file — an in-memory BytesIO would grow
+    with the whole batch and StreamingResponse over it is not memory-safe."""
+    fd, path = tempfile.mkstemp(prefix="maages_", suffix=".zip")
+    os.close(fd)
     errors = []
     done = []  # (author, post_id, image_count)
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
-        for url in dict.fromkeys(urls):  # dup URLs would duplicate entries
-            try:
-                post = parse_post(url, platform=source)
-                items = collect_zip_items(post)
-                if not items:
-                    errors.append("{}: no images".format(url))
-                for name, content in items:
-                    zf.writestr(name, content)
-                manifest = {k: v for k, v in post.to_dict().items()
-                            if k != "images"}
-                zf.writestr(safe_slug(post) + "/_metadata.json",
-                            json.dumps(manifest, indent=2, ensure_ascii=False))
-                done.append((post.author, post.post_id, len(items)))
-            except Exception as exc:
-                LOG.warning("Zip failed for %s: %s", url, exc)
-                errors.append("{}: {}".format(url, exc))
-    buf.seek(0)
-    return buf, errors, done
+    entries = 0
+    images_added = 0
+    total_bytes = 0
+    aborted = None
+    try:
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as zf:
+            for url in dict.fromkeys(urls):  # dup URLs would duplicate entries
+                try:
+                    post = parse_post(url, platform=source)
+                    items = collect_zip_items(post)
+                    if not items:
+                        errors.append("{}: no images".format(url))
+                    for name, content in items:
+                        if entries >= limits.MAX_ZIP_ENTRIES:
+                            aborted = "archive entry cap ({}) reached".format(
+                                limits.MAX_ZIP_ENTRIES)
+                            break
+                        if images_added >= limits.MAX_IMAGES_PER_BATCH:
+                            aborted = "batch image cap ({}) reached".format(
+                                limits.MAX_IMAGES_PER_BATCH)
+                            break
+                        if total_bytes + len(content) > limits.MAX_TOTAL_BYTES:
+                            aborted = "total byte cap ({}) reached".format(
+                                limits.MAX_TOTAL_BYTES)
+                            break
+                        zf.writestr(name, content)
+                        entries += 1
+                        images_added += 1
+                        total_bytes += len(content)
+                    if aborted:
+                        break
+                    manifest = {k: v for k, v in post.to_dict().items()
+                                if k != "images"}
+                    zf.writestr(safe_slug(post) + "/_metadata.json",
+                                json.dumps(manifest, indent=2,
+                                           ensure_ascii=False))
+                    entries += 1
+                    done.append((post.author, post.post_id, len(items)))
+                except Exception as exc:
+                    LOG.warning("Zip failed for %s: %s", url, exc)
+                    errors.append("{}: {}".format(url, exc))
+    except Exception:
+        _unlink_quietly(path)
+        raise
+    if aborted:
+        LOG.warning("Zip aborted: %s", aborted)
+        errors.append(aborted)
+    return path, os.path.getsize(path), errors, done
+
+
+def _unlink_quietly(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
 
 
 def zip_filename(done) -> str:
@@ -132,17 +174,18 @@ def create_app() -> FastAPI:
 
     @app.post("/api/zip")
     async def zip_all(req: UrlsRequest):
-        buf, errors, done = await asyncio.to_thread(_build_zip, req.urls,
-                                                    req.source)
+        path, size, errors, done = await asyncio.to_thread(
+            _build_zip, req.urls, req.source)
         # 22 bytes = an empty zip central directory
-        if not done or buf.getbuffer().nbytes <= 22:
+        if not done or size <= 22:
+            _unlink_quietly(path)
             raise HTTPException(422, "; ".join(errors) or "No images found")
-        headers = {"Content-Disposition":
-                   'attachment; filename="{}"'.format(zip_filename(done))}
+        headers = {}
         if errors:
             headers["X-Zip-Errors"] = str(len(errors))
-        return StreamingResponse(buf, media_type="application/zip",
-                                 headers=headers)
+        return FileResponse(path, media_type="application/zip",
+                            filename=zip_filename(done), headers=headers,
+                            background=BackgroundTask(_unlink_quietly, path))
 
     if DIST_DIR.is_dir():
         app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True),

@@ -6,6 +6,7 @@ import logging
 
 from curl_cffi.requests import AsyncSession
 
+from .core import limits
 from .core.http import FETCH_ATTEMPTS
 from .core.models import ImageRef, Post
 from .storage import (ext_for, filename_for, post_dir, resolve_within,
@@ -29,11 +30,23 @@ async def _fetch_bytes(session, semaphore, image: ImageRef, referer: str):
     for attempt in range(1, FETCH_ATTEMPTS + 1):
         try:
             async with semaphore:
-                resp = await session.get(image.uri, timeout=30,
+                resp = await session.get(image.uri,
+                                         timeout=limits.TIMEOUT_SECONDS,
+                                         max_redirects=limits.MAX_REDIRECTS,
                                          headers={"Referer": referer})
             if resp.status_code != 200 or len(resp.content) <= 1024:
                 raise RuntimeError("status {}, {} bytes".format(
                     resp.status_code, len(resp.content)))
+            declared = resp.headers.get("Content-Length", "")
+            if declared.isdigit() and int(declared) > limits.MAX_IMAGE_BYTES:
+                LOG.error("Image %s declares %s bytes over the %d-byte cap",
+                          image.image_id, declared, limits.MAX_IMAGE_BYTES)
+                return None, None
+            if len(resp.content) > limits.MAX_IMAGE_BYTES:
+                LOG.error("Image %s is %d bytes over the %d-byte cap",
+                          image.image_id, len(resp.content),
+                          limits.MAX_IMAGE_BYTES)
+                return None, None
             content_type = resp.headers.get("Content-Type", "")
             return resp.content, content_type
         except Exception as exc:
@@ -91,15 +104,25 @@ def _dedup(directory, entries):
 async def _download_post(post: Post, root, workers: int):
     directory = post_dir(root, post)
     directory.mkdir(parents=True, exist_ok=True)
+    images = _capped_images(post)
     semaphore = asyncio.Semaphore(workers)
     async with AsyncSession(impersonate="chrome") as session:
         results = await asyncio.gather(
             *(_fetch_one(session, semaphore, img, directory, post)
-              for img in post.images))
+              for img in images))
     entries = [r for r in results if r]
     kept = _dedup(directory, entries)
     write_manifest(directory, post, entries)
     return kept, len(post.images) - len(entries)
+
+
+def _capped_images(post: Post):
+    images = post.images[:limits.MAX_IMAGES_PER_POST]
+    if len(images) < len(post.images):
+        LOG.warning("%s: %d images over the per-post cap of %d — later "
+                    "images skipped", post.slug, len(post.images),
+                    limits.MAX_IMAGES_PER_POST)
+    return images
 
 
 def download_post(post: Post, root, workers: int = 4):
@@ -107,17 +130,24 @@ def download_post(post: Post, root, workers: int = 4):
 
 
 async def _collect_zip(post: Post, workers: int):
+    images = _capped_images(post)
     semaphore = asyncio.Semaphore(workers)
     async with AsyncSession(impersonate="chrome") as session:
         results = await asyncio.gather(
             *(_fetch_bytes(session, semaphore, img, post.referer)
-              for img in post.images))
+              for img in images))
     items = []
+    total = 0
     slug = safe_slug(post)
     seen_names = set()
-    for image, (content, content_type) in zip(post.images, results):
+    for image, (content, content_type) in zip(images, results):
         if content is None:
             continue
+        if total + len(content) > limits.MAX_TOTAL_BYTES:
+            LOG.warning("%s: total byte cap %d reached — later images "
+                        "dropped", post.slug, limits.MAX_TOTAL_BYTES)
+            break
+        total += len(content)
         ext = ext_for(content_type, image.uri)
         base = filename_for(image, ext)
         name = "{}/{}".format(slug, base)
