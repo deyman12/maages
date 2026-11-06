@@ -83,3 +83,18 @@ def test_zip_rejects_unknown_source(client):
                        json={"urls": ["https://pin.it/abc"],
                              "source": "snapchat"})
     assert resp.status_code == 422
+
+
+def test_cors_origins_env_config():
+    assert api_app.cors_origins({}) == ["*"]
+    assert api_app.cors_origins(
+        {"MAAGES_CORS_ORIGINS": "https://pages.example, https://x.example"}
+    ) == ["https://pages.example", "https://x.example"]
+    assert api_app.cors_origins({"MAAGES_CORS_ORIGINS": " ,, "}) == ["*"]
+
+
+def test_dist_dir_env_override(tmp_path):
+    from pathlib import Path
+    assert api_app.dist_dir({}) == api_app.DEFAULT_DIST_DIR
+    assert api_app.dist_dir({"MAAGES_WEB_DIST": str(tmp_path)}) == Path(
+        str(tmp_path))
