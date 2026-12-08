@@ -1,6 +1,7 @@
 # Development/test dependencies
 -r requirements.txt
 pytest>=7
+httpx2>=2  # Starlette TestClient transport (contract/integration tests)
 # quality gates (P3.1/P3.3) — same versions CI installs
 ruff==0.15.0
 mypy==1.11.2
