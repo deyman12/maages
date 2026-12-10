@@ -38,7 +38,7 @@ export default function App() {
   const [dark, setDark] = useTheme();
   const { view, cycleView } = useViewStyle();
   const { serverBase, relay, engine, refreshConnection,
-    applyBackend, applyRelay } = useConnection();
+    applyBackend, applyRelay, verifyRelay } = useConnection();
   const history = useHistory();
 
   const [urlsText, setUrlsText] = useState("");
@@ -84,9 +84,16 @@ export default function App() {
   const viewMeta = VIEW_META[view];
 
   function applySettings() {
+    // The relay is not applied here: the Settings wizard tests and
+    // saves it separately (onTestRelay), so an untested URL can never
+    // land in storage from this button.
     applyBackend(serverDraft);
-    applyRelay(relayDraft.trim());
     setShowSettings(false);
+  }
+
+  function removeRelay() {
+    applyRelay("");
+    setRelayDraft("");
   }
 
   return (
@@ -243,9 +250,10 @@ export default function App() {
 
       {showSettings && (
         <SettingsModal
-          serverDraft={serverDraft} relayDraft={relayDraft}
+          serverDraft={serverDraft} relayDraft={relayDraft} savedRelay={relay}
           onServerChange={setServerDraft} onRelayChange={setRelayDraft}
-          onClose={() => setShowSettings(false)} onApply={applySettings} />
+          onClose={() => setShowSettings(false)} onApply={applySettings}
+          onTestRelay={verifyRelay} onRemoveRelay={removeRelay} />
       )}
     </div>
   );

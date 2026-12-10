@@ -99,6 +99,45 @@ export function setRelay(tpl: string): void {
   else localStorage.removeItem(RELAY_KEY);
 }
 
+// ---------- relay setup (Settings wizard) ----------
+
+// Turns what a user actually copies out of the Cloudflare dashboard — a
+// bare worker URL — into the stored template form. Values that already
+// carry a placeholder pass through untouched, so relays saved by older
+// versions (or built by hand) keep working as-is.
+export function normalizeRelayTemplate(raw: string): string {
+  const tpl = raw.trim();
+  if (!tpl) return "";
+  if (tpl.includes("{url}") || tpl.includes("{_}")) return tpl;
+  return tpl + (tpl.includes("?") ? "&" : "?") + "url={url}";
+}
+
+const RELAY_PROBE_TARGETS = [
+  "https://www.facebook.com/",
+  "https://www.instagram.com/",
+];
+
+// A relay proves itself by returning a *readable* response: the worker
+// adds Access-Control-Allow-Origin only to successful proxied responses,
+// so a resolved fetch means the relay fetched an allowlisted page and
+// handed the body back. Worker error responses carry no CORS header, so
+// a wrong URL or a dead worker rejects the fetch instead. The probe only
+// ever asks for allowlisted platform homepages — it does not widen the
+// worker's fail-closed surface.
+export async function probeRelay(tpl: string): Promise<boolean> {
+  if (!tpl) return false;
+  for (const target of RELAY_PROBE_TARGETS) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
+      await fetch(await relayTarget(tpl, target), { signal: ctrl.signal });
+      clearTimeout(timer);
+      return true;
+    } catch { /* fall through to the next target */ }
+  }
+  return false;
+}
+
 export async function probeServer(base: string | null | undefined): Promise<boolean> {
   try {
     const ctrl = new AbortController();

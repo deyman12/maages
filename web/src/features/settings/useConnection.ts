@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  connectServer, createEngine, findServer, getRelay, probeServer, setRelay,
+  connectServer, createEngine, findServer, getRelay, normalizeRelayTemplate,
+  probeRelay, probeServer, setRelay,
 } from "../../services/engine";
 
 export function useConnection() {
@@ -39,5 +40,19 @@ export function useConnection() {
     setRelayTpl(tpl);
   }
 
-  return { serverBase, relay, engine, refreshConnection, applyBackend, applyRelay };
+  // Settings wizard, step 3: normalize the pasted URL into template
+  // form, probe the relay, and persist only when the probe succeeds —
+  // a failed test leaves the previously saved relay untouched.
+  async function verifyRelay(draft: string) {
+    const template = normalizeRelayTemplate(draft);
+    if (!template) return { ok: false, template };
+    const ok = await probeRelay(template);
+    if (ok) applyRelay(template);
+    return { ok, template };
+  }
+
+  return {
+    serverBase, relay, engine, refreshConnection, applyBackend, applyRelay,
+    verifyRelay,
+  };
 }
