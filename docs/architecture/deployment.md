@@ -38,8 +38,12 @@ component.
 
 ## 3. Cloudflare Worker relay (optional, per-user)
 
-- Source: `web/worker/meta-images-proxy.worker.js`, deployed with
-  wrangler by whoever uses relay mode (README has the setup). Checks:
+- Source: `web/worker/meta-images-proxy.worker.js` with a committed
+  `web/worker/wrangler.toml`; deployed by whoever uses relay mode, either
+  via the one-click Deploy to Cloudflare button (which reads the config
+  from that subdirectory) or with wrangler directly (README has the
+  setup). The Settings UI normalizes a pasted worker URL into the
+  `?url={url}` template and probes the relay before saving it. Checks:
   `npm --prefix web run test:worker`.
 - Relay mode needs neither the Python server nor any same-origin
   assumption; the Pages build + a personal worker is a complete

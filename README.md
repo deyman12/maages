@@ -120,8 +120,9 @@ Two ways to use the deployed static UI (GitHub Pages):
    the page auto-connects to `http://127.0.0.1:8765` (CORS is open on the
    API endpoints). Full parsing, per-image downloads and ZIP.
 2. **Personal relay mode** — deploy the tiny Cloudflare Worker in
-   `web/worker/` (free), paste its URL in the app's settings. The parsing
-   then runs in your browser with the same extractors ported to JS.
+   `web/worker/` (free, one click from the app's settings), paste its URL
+   into the guided setup there. The parsing then runs in your browser
+   with the same extractors ported to JS.
 
 **Why no "just fetch from Facebook directly"?** Browsers refuse to read any
 cross-origin response body unless the site sends `Access-Control-Allow-Origin`
@@ -137,23 +138,29 @@ Only needed if you want the static GitHub Pages UI to work *without* running
 endpoint **you control** that can (1) fetch `facebook.com` / `threads.com` /
 `instagram.com` / `pinterest.com` pages and (2) add `Access-Control-Allow-Origin` to its
 responses — all parsing then happens in your browser with the same extractors
-ported to TS. In the app's settings use the template
-`https://<your-endpoint>?url={url}` (`{url}` = URL-encoded target).
+ported to TS. In the app's settings, the guided setup asks for the endpoint's
+plain URL and builds the `?url={url}` template for you (a hand-written
+template is still accepted as-is), then tests the relay before saving it.
 
 **Cloudflare Workers (recommended: free plan, no card, edge-deployed):**
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/motebaya/maages/tree/main/web/worker)
+
+One click: the button clones this repo into your GitHub account, reads the
+committed `web/worker/wrangler.toml`, and deploys the worker as
+`maages-relay.<your-subdomain>.workers.dev`. Then open the app's gear →
+*Personal relay* and paste that URL into the guided setup.
+
+Prefer the terminal? The same committed config drives wrangler directly —
+no config file to write:
 
 ```bash
 npm i -g wrangler
 wrangler login
 cd web/worker
-# create wrangler.toml:
-#   name = "maages-relay"
-#   main = "meta-images-proxy.worker.js"
 npx wrangler deploy
 # → https://maages-relay.<your-subdomain>.workers.dev
 ```
-
-Paste that URL (with `?url={url}`) into the app's gear → *Personal relay*.
 
 **Cloudflare is not the only option** — anything meeting the two requirements
 above works:
